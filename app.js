@@ -182,9 +182,51 @@ function renderMembers() {
   }
 }
 
-function memberIcon(profile) {
-  return L.divIcon({ className: 'member-icon', html: avatarEl(profile, 44), iconSize: [44, 44], iconAnchor: [22, 22] });
+const ICON = 56;
+
+// shift: 겹친 마커를 화면에서만 비켜 놓을 픽셀 이동량 [x, y]
+function memberIcon(profile, shift = [0, 0]) {
+  const half = ICON / 2;
+  return L.divIcon({
+    className: 'member-icon', html: avatarEl(profile, ICON),
+    iconSize: [ICON, ICON], iconAnchor: [half - shift[0], half - shift[1]],
+  });
 }
+
+// 현재 줌에서 아이콘 크기보다 가까운 마커끼리 묶어 원 모양으로 조금씩 벌린다 (앱과 같은 방식).
+// 아이콘은 여전히 겹치지만 모두의 얼굴이 보여 같은 곳에 있다는 걸 알 수 있다.
+function spreadOffsets() {
+  const ids = [...state.markers.keys()].sort();
+  const pts = ids.map((id) => { const l = state.locations.get(id); return map.latLngToLayerPoint([l.latitude, l.longitude]); });
+  const parent = ids.map((_, i) => i);
+  const find = (i) => { while (parent[i] !== i) i = parent[i]; return i; };
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      if (pts[i].distanceTo(pts[j]) < ICON) parent[find(i)] = find(j);
+    }
+  }
+  const groups = new Map();
+  ids.forEach((_, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); });
+  const result = new Map();
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const radius = (12 + 3 * g.length) * ICON / 44;
+    g.forEach((idx, k) => {
+      const a = -Math.PI / 2 + (2 * Math.PI * k) / g.length;
+      result.set(ids[idx], [radius * Math.cos(a), radius * Math.sin(a)]);
+    });
+  }
+  return result;
+}
+
+function applySpread() {
+  const spread = spreadOffsets();
+  for (const [id, m] of state.markers) {
+    const p = state.profiles.get(id);
+    if (p) m.setIcon(memberIcon(p, spread.get(id)));
+  }
+}
+map.on('zoomend', applySpread);
 
 function renderMarkers() {
   const seen = new Set();
@@ -202,7 +244,7 @@ function renderMarkers() {
     }
     const tip = document.createElement('div');
     tip.textContent = `${p.display_name} · ${timeAgo(loc.updated_at)}`;
-    m.bindTooltip(tip, { direction: 'top', offset: [0, -22] });
+    m.bindTooltip(tip, { direction: 'top', offset: [0, -ICON / 2] });
   }
   for (const [id, m] of state.markers) {
     if (!seen.has(id)) { m.remove(); state.markers.delete(id); }
@@ -212,6 +254,7 @@ function renderMarkers() {
     if (pts.length === 1) map.setView(pts[0], 15); else map.fitBounds(pts, { padding: [60, 60] });
     state.centered = true;
   }
+  applySpread();
 }
 
 function setMarkersVisible(visible) {
