@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' https://cdn.jsdelivr.net;
+    style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;
+    img-src 'self' data: blob: https://tile.openstreetmap.org https://*.supabase.co;
+    connect-src https://*.supabase.co wss://*.supabase.co;
+    base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <title>가족 위치</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="map"></div>
+
+  <section id="signin" class="overlay" hidden>
+    <div class="card center">
+      <h1>가족 위치</h1>
+      <p>가족끼리만 서로의 위치를 볼 수 있습니다.<br>앱과 같은 Google 계정으로 로그인하세요.</p>
+      <button id="signin-btn" class="primary">Google 계정으로 로그인</button>
+    </div>
+  </section>
+
+  <section id="nofamily" class="overlay" hidden>
+    <div class="card center">
+      <h2>아직 가족이 없습니다</h2>
+      <p>휴대폰 앱에서 가족을 만들거나 초대 코드로 가입한 뒤 새로고침하세요.</p>
+      <button class="signout-btn">로그아웃</button>
+    </div>
+  </section>
+
+  <header id="topbar" class="card" hidden>
+    <strong id="family-name"></strong>
+    <span class="spacer"></span>
+    <span id="me-name" class="muted"></span>
+    <button class="signout-btn link">로그아웃</button>
+  </header>
+
+  <aside id="panel" class="card" hidden>
+    <div id="members-view">
+      <ul id="members"></ul>
+    </div>
+    <div id="history-view" hidden>
+      <div class="row">
+        <span id="history-avatar"></span>
+        <strong id="history-title" class="grow"></strong>
+        <button id="history-close" class="link">닫기</button>
+      </div>
+      <div class="row ranges">
+        <button data-hours="6">6시간</button>
+        <button data-hours="24">24시간</button>
+        <button data-hours="168">7일</button>
+      </div>
+      <div id="history-body"></div>
+    </div>
+  </aside>
+
+  <div id="toast" class="card" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"
+          integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

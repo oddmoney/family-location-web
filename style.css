@@ -1,0 +1,43 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color: #1d1d1f; }
+#map { position: fixed; inset: 0; background: #e8e8e8; }
+[hidden] { display: none !important; }
+
+.card { background: #fff; border-radius: 14px; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
+.center { text-align: center; padding: 28px 24px; max-width: 360px; }
+.overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.7); padding: 16px; }
+.muted { color: #666; font-size: 13px; }
+.spacer, .grow { flex: 1; }
+.row { display: flex; align-items: center; gap: 8px; }
+
+button { font: inherit; border: 1px solid #ccc; background: #fff; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+button.primary { background: #f0605d; border-color: #f0605d; color: #fff; padding: 10px 20px; font-weight: 600; }
+button.link { border: none; background: none; color: #c0392b; padding: 6px 8px; }
+button.selected { background: #fde3e2; border-color: #f0605d; }
+
+#topbar { position: fixed; z-index: 900; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px;
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; }
+
+#panel { position: fixed; z-index: 900; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom));
+  max-height: 45vh; overflow: auto; padding: 8px 12px; }
+@media (min-width: 800px) {
+  #topbar { right: auto; width: 360px; }
+  #panel { top: 76px; bottom: auto; right: auto; width: 360px; max-height: calc(100vh - 100px); }
+}
+
+#members { list-style: none; margin: 0; padding: 0; }
+#members li { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid #eee; cursor: pointer; }
+#members li:last-child { border-bottom: none; }
+#members .info { flex: 1; min-width: 0; }
+#members .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ranges { margin: 8px 0; }
+#history-body input[type=range] { width: 100%; }
+#history-body .time { font-weight: 600; margin-top: 4px; }
+
+.avatar { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid #fff;
+  overflow: hidden; color: #fff; font-weight: 700; flex-shrink: 0; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.leaflet-div-icon.member-icon { background: none; border: none; }
+
+#toast { position: fixed; z-index: 1100; left: 50%; transform: translateX(-50%); bottom: 24px; padding: 12px 18px; max-width: 90vw; }
