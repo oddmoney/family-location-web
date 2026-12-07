@@ -1,62 +1,47 @@
 // 가족 공유 일정(달력). app.js 의 sb, state, $, must, toast, memberColor 를 함께 쓴다.
 // 같은 가족이면 누구나 보고/등록/수정/삭제할 수 있다(서버 RLS). 작성자/수정자는 서버 트리거가 기록한다.
 // 종일 일정: starts_at / ends_at 은 시작일·마지막 날의 현지 0시(마지막 날 포함) — 앱과 같은 규칙.
+// 반복/음력 규칙도 앱(EventOccurrences.kt, Lunar.kt)과 같다.
 'use strict';
 
 const cal = {
   open: false,
   month: null,      // 그 달 1일 (Date, 현지)
   selected: null,   // 'YYYY-MM-DD'
-  events: [],
+  events: [],       // 서버에서 받은 일정 (반복 일정은 첫 회차)
+  occ: [],          // 화면에 그릴 회차들 { event, start, end, key }
   channel: null,
   editing: null,    // 수정 중인 일정 (새 일정이면 null)
+  repeat: 'none',   // 편집 중 반복 선택
   loadSeq: 0,
 };
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const DAY_MS = 86400000;
 const pad2 = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const hm = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
 function parseYmd(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
 function atTime(dateStr, timeStr) {
+  if (!dateStr) return new Date(NaN);
   const d = parseYmd(dateStr);
   const [h, m] = (timeStr || '00:00').split(':').map(Number);
   d.setHours(h, m, 0, 0);
   return d;
 }
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const daysBetween = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / DAY_MS);
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const daysInMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 const dayTitleFmt = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
 
 /** 달력에 보이는 6주(42일)의 첫날 (일요일) */
 const gridStart = (month) => addDays(month, -month.getDay());
 
-/** 일정이 걸친 현지 날짜 [시작, 마지막] ('YYYY-MM-DD') */
-function eventDates(e) {
-  const s = new Date(e.starts_at);
-  let t = new Date(e.ends_at);
-  if (!e.all_day && t > s) t = new Date(t.getTime() - 1); // 자정에 딱 끝나면 그 날은 제외
-  const sd = ymd(s);
-  const ed = ymd(t);
-  return [sd, ed < sd ? sd : ed];
-}
+// ───────────── 음력 ─────────────
+// 한국 단기력(dangi). 브라우저가 모르면 중국 음력(거의 같음), 그것도 없으면 음력 기능을 숨긴다.
 
-function eventsOn(dateStr) {
-  return cal.events
-    .filter((e) => { const [s, t] = eventDates(e); return s <= dateStr && dateStr <= t; })
-    .sort((a, b) => (b.all_day - a.all_day) || (new Date(a.starts_at) - new Date(b.starts_at)));
-}
-
-function timeLabel(e) {
-  const s = new Date(e.starts_at);
-  const t = new Date(e.ends_at);
-  const [sd, ed] = eventDates(e);
-  if (e.all_day) return sd === ed ? '종일' : `${md(parseYmd(sd))} – ${md(parseYmd(ed))} 종일`;
-  if (sd === ed) return `${hm(s)} – ${hm(t)}`;
-  return `${md(s)} ${hm(s)} – ${md(t)} ${hm(t)}`;
-}
-
-// 음력(한국 단기력). 브라우저가 단기력을 모르면 중국 음력(거의 같음), 그것도 없으면 표시하지 않는다.
 const lunarFmt = (() => {
   for (const c of ['dangi', 'chinese']) {
     try {
@@ -66,18 +51,147 @@ const lunarFmt = (() => {
   }
   return null;
 })();
+const lunarCache = new Map();
 
-/** 예: "10월 28일", 윤달이면 "윤6월 1일" */
-function lunarLabel(date) {
-  if (!lunarFmt) return '';
-  // 정오로 맞춰 날짜 경계 문제를 피한다 (서울 기준 정오 = UTC 03시)
-  const noon = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 3));
-  const parts = lunarFmt.formatToParts(noon);
-  const month = parts.find((p) => p.type === 'month')?.value ?? '';
-  const day = parts.find((p) => p.type === 'day')?.value ?? '';
-  if (!month || !day) return '';
-  const m = month.replace(/월$/, '');
-  return `${m}월 ${day.replace(/일$/, '')}일`;
+/** 양력 날짜 → { month, day, leap } (지원 안 하면 null) */
+function lunarOf(date) {
+  if (!lunarFmt) return null;
+  const key = ymd(date);
+  let v = lunarCache.get(key);
+  if (!v) {
+    // 서울 정오(UTC 03시)로 맞춰 날짜 경계 문제를 피한다
+    const noon = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 3));
+    const parts = lunarFmt.formatToParts(noon);
+    const mRaw = (parts.find((p) => p.type === 'month')?.value ?? '').replace(/월$/, '');
+    const dRaw = parts.find((p) => p.type === 'day')?.value ?? '';
+    const month = parseInt(mRaw.replace(/\D/g, ''), 10);
+    const day = parseInt(dRaw.replace(/\D/g, ''), 10);
+    if (!month || !day) return null;
+    v = { month, day, leap: /\D/.test(mRaw) }; // 윤달은 "윤6" 처럼 숫자 외 글자가 붙는다
+    lunarCache.set(key, v);
+  }
+  return v;
+}
+
+const lunarText = (l) => `${l.leap ? '윤' : ''}${l.month}월 ${l.day}일`;
+
+/** 그 날이 음력 달의 마지막 날인지 */
+const isLunarLastDay = (d) => lunarOf(addDays(d, 1))?.day === 1;
+
+/** [date] 가 속한 음력 해 (양력 연도로). 설 전의 1~2월은 전년도. */
+function lunarYearOf(date) {
+  const l = lunarOf(date);
+  return date.getMonth() <= 1 && l && l.month >= 10 ? date.getFullYear() - 1 : date.getFullYear();
+}
+
+/** 음력 → 양력 Date. 30일이 없는 달이면 마지막 날, 그런 윤달이 없으면 null */
+function lunarToSolar(year, month, day, leap) {
+  let d = new Date(year, 0, 15);
+  let found = false;
+  for (let i = 0; i < 45; i++, d = addDays(d, 1)) {
+    const l = lunarOf(d);
+    if (l && l.month === 1 && l.day === 1 && !l.leap) { found = true; break; }
+  }
+  if (!found) return null;
+  for (let i = 0; i < 390; i++, d = addDays(d, 1)) {
+    const l = lunarOf(d);
+    if (!l) return null;
+    if (i > 0 && l.month === 1 && l.day === 1 && !l.leap) return null;
+    if (l.month === month && l.leap === leap && (l.day === day || (l.day < day && isLunarLastDay(d)))) return d;
+  }
+  return null;
+}
+
+// ───────────── 반복 펼치기 ─────────────
+
+/** 회차가 걸친 현지 날짜 [시작, 마지막] ('YYYY-MM-DD') */
+function occDates(start, end, allDay) {
+  let t = end;
+  if (!allDay && end > start) t = new Date(end.getTime() - 1); // 자정에 딱 끝나면 그 날은 제외
+  const sd = ymd(start);
+  const edStr = ymd(t);
+  return [sd, edStr < sd ? sd : edStr];
+}
+
+function lunarDayMatches(day, d) {
+  const l = lunarOf(d);
+  return !!l && (l.day === day || (l.day < day && isLunarLastDay(d)));
+}
+
+function repeatMatches(e, base, baseLunar, d) {
+  if (ymd(d) === ymd(base)) return true;
+  switch (e.repeat) {
+    case 'weekly': return d.getDay() === base.getDay();
+    case 'monthly':
+      if (baseLunar) return lunarDayMatches(baseLunar.day, d);
+      return d.getDate() === Math.min(base.getDate(), daysInMonth(d));
+    case 'yearly':
+      if (baseLunar) {
+        const l = lunarOf(d);
+        return !!l && l.month === baseLunar.month && !l.leap && lunarDayMatches(baseLunar.day, d);
+      }
+      return d.getMonth() === base.getMonth() && d.getDate() === Math.min(base.getDate(), daysInMonth(d));
+    default: return false;
+  }
+}
+
+/** [from, to] (Date, 날짜 단위, 둘 다 포함) 에 걸치는 모든 회차 */
+function occurrencesBetween(events, from, to) {
+  const out = [];
+  for (const e of events) {
+    const s0 = new Date(e.starts_at);
+    const e0 = new Date(e.ends_at);
+    const [bs, be] = occDates(s0, e0, e.all_day);
+    if (!e.repeat || e.repeat === 'none') {
+      if (bs <= ymd(to) && be >= ymd(from)) out.push({ event: e, start: s0, end: e0, key: e.id });
+      continue;
+    }
+    const base = parseYmd(bs);
+    const span = Math.min(366, Math.max(0, daysBetween(base, parseYmd(be))));
+    const duration = e0 - s0;
+    const baseLunar = e.lunar ? lunarOf(base) : null;
+    let d = addDays(from, -span);
+    if (d < base) d = base;
+    for (; d <= to; d = addDays(d, 1)) {
+      if (!repeatMatches(e, base, baseLunar, d)) continue;
+      let start;
+      let end;
+      if (e.all_day) {
+        start = startOfDay(d);
+        end = addDays(d, span);
+      } else {
+        start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), s0.getHours(), s0.getMinutes());
+        end = new Date(start.getTime() + duration);
+      }
+      out.push({ event: e, start, end, key: `${e.id}@${start.getTime()}` });
+    }
+  }
+  return out;
+}
+
+function occurrencesOn(dateStr) {
+  return cal.occ
+    .filter((o) => { const [s, t] = occDates(o.start, o.end, o.event.all_day); return s <= dateStr && dateStr <= t; })
+    .sort((a, b) => (b.event.all_day - a.event.all_day) || (a.start - b.start));
+}
+
+function timeLabel(o) {
+  const [sd, edStr] = occDates(o.start, o.end, o.event.all_day);
+  if (o.event.all_day) return sd === edStr ? '종일' : `${md(parseYmd(sd))} – ${md(parseYmd(edStr))} 종일`;
+  if (sd === edStr) return `${hm(o.start)} – ${hm(o.end)}`;
+  return `${md(o.start)} ${hm(o.start)} – ${md(o.end)} ${hm(o.end)}`;
+}
+
+/** 예: "매주 월요일", "매월 15일", "매년 음력 3월 15일". 반복 없는 음력 일정은 "음력 3월 15일" */
+function repeatLabel(e) {
+  const base = new Date(e.starts_at);
+  const l = e.lunar ? lunarOf(base) : null;
+  switch (e.repeat) {
+    case 'weekly': return `매주 ${WEEKDAYS[base.getDay()]}요일`;
+    case 'monthly': return l ? `매월 음력 ${l.day}일` : `매월 ${base.getDate()}일`;
+    case 'yearly': return l ? `매년 음력 ${l.month}월 ${l.day}일` : `매년 ${base.getMonth() + 1}월 ${base.getDate()}일`;
+    default: return l ? `음력 ${lunarText(l)}` : null;
+  }
 }
 
 const nameOf = (id) => (id && state.profiles.get(id)?.display_name) || '알 수 없음';
@@ -91,6 +205,7 @@ function openCalendar() {
   cal.month = new Date(today.getFullYear(), today.getMonth(), 1);
   cal.selected = ymd(today);
   cal.events = [];
+  cal.occ = [];
   $('#calendar').hidden = false;
   history.pushState({ calendar: true }, ''); // 휴대폰 뒤로가기로 달력만 닫히게
   renderCalendar();
@@ -120,14 +235,22 @@ async function loadEvents() {
   const from = gridStart(cal.month);
   const to = addDays(from, 42);
   try {
-    const rows = await must(sb.from('events').select('*')
-      .eq('family_id', state.family.id)
-      .lt('starts_at', to.toISOString())
-      .gte('ends_at', from.toISOString())
-      .order('starts_at')
-      .limit(1000));
+    // 반복 일정은 첫 회차가 기간보다 앞서도 필요하므로 따로 가져온다
+    const [oneOff, recurring] = await Promise.all([
+      must(sb.from('events').select('*')
+        .eq('family_id', state.family.id)
+        .eq('repeat', 'none')
+        .lt('starts_at', to.toISOString())
+        .gte('ends_at', from.toISOString())
+        .limit(1000)),
+      must(sb.from('events').select('*')
+        .eq('family_id', state.family.id)
+        .neq('repeat', 'none')
+        .lt('starts_at', to.toISOString())
+        .limit(1000)),
+    ]);
     if (seq !== cal.loadSeq) return; // 그 사이 다른 달로 넘어감
-    cal.events = rows;
+    cal.events = [...oneOff, ...recurring];
     renderCalendar();
   } catch (e) {
     console.error(e);
@@ -151,6 +274,9 @@ const shiftMonth = (n) => goToMonth(new Date(cal.month.getFullYear(), cal.month.
 
 function renderCalendar() {
   $('#cal-title').textContent = `${cal.month.getFullYear()}년 ${cal.month.getMonth() + 1}월 ▾`;
+  const first = gridStart(cal.month);
+  cal.occ = occurrencesBetween(cal.events, first, addDays(first, 41));
+
   const grid = $('#cal-grid');
   grid.replaceChildren();
   WEEKDAYS.forEach((w, i) => {
@@ -160,9 +286,8 @@ function renderCalendar() {
     grid.appendChild(el);
   });
   const todayStr = ymd(new Date());
-  const start = gridStart(cal.month);
   for (let i = 0; i < 42; i++) {
-    const d = addDays(start, i);
+    const d = addDays(first, i);
     const ds = ymd(d);
     const cell = document.createElement('div');
     cell.className = 'day';
@@ -177,12 +302,12 @@ function renderCalendar() {
     num.textContent = d.getDate();
     cell.appendChild(num);
 
-    const list = eventsOn(ds);
-    for (const e of list.slice(0, 2)) {
+    const list = occurrencesOn(ds);
+    for (const o of list.slice(0, 2)) {
       const label = document.createElement('div');
       label.className = 'label';
-      label.style.background = memberColor(e.created_by || e.id);
-      label.textContent = e.title;
+      label.style.background = memberColor(o.event.created_by || o.event.id);
+      label.textContent = o.event.title;
       cell.appendChild(label);
     }
     if (list.length > 2) {
@@ -202,11 +327,19 @@ function renderCalendar() {
 
 function renderDayEvents() {
   const day = parseYmd(cal.selected);
-  const lunar = lunarLabel(day);
-  $('#cal-day-title').textContent = dayTitleFmt.format(day) + (lunar ? `  ·  음력 ${lunar}` : '');
+  const l = lunarOf(day);
+  const title = $('#cal-day-title');
+  title.replaceChildren(document.createTextNode(dayTitleFmt.format(day)));
+  if (l) {
+    const lunar = document.createElement('span');
+    lunar.className = 'lunar';
+    lunar.textContent = `음력 ${lunarText(l)}`;
+    title.appendChild(lunar);
+  }
+
   const ul = $('#cal-day-events');
   ul.replaceChildren();
-  const list = eventsOn(cal.selected);
+  const list = occurrencesOn(cal.selected);
   if (!list.length) {
     const li = document.createElement('li');
     li.className = 'empty';
@@ -214,7 +347,8 @@ function renderDayEvents() {
     ul.appendChild(li);
     return;
   }
-  for (const e of list) {
+  for (const o of list) {
+    const e = o.event;
     const li = document.createElement('li');
     const bar = document.createElement('div');
     bar.className = 'bar';
@@ -224,11 +358,18 @@ function renderDayEvents() {
 
     const time = document.createElement('div');
     time.className = 'muted';
-    time.textContent = timeLabel(e);
-    const title = document.createElement('div');
-    title.className = 'title';
-    title.textContent = e.title;
-    info.append(time, title);
+    time.textContent = timeLabel(o);
+    const titleEl = document.createElement('div');
+    titleEl.className = 'title';
+    titleEl.textContent = e.title;
+    info.append(time, titleEl);
+    const rl = repeatLabel(e);
+    if (rl) {
+      const r = document.createElement('div');
+      r.className = 'repeat-label';
+      r.textContent = e.repeat && e.repeat !== 'none' ? `↻ ${rl}` : rl;
+      info.appendChild(r);
+    }
     if (e.note) {
       const note = document.createElement('div');
       note.className = 'note';
@@ -253,6 +394,11 @@ function renderDayEvents() {
 const ed = {
   title: () => $('#ev-title'),
   allDay: () => $('#ev-allday'),
+  lunar: () => $('#ev-lunar'),
+  ly: () => $('#ev-ly'),
+  lm: () => $('#ev-lm'),
+  ld: () => $('#ev-ld'),
+  lleap: () => $('#ev-lleap'),
   sd: () => $('#ev-start-date'),
   st: () => $('#ev-start-time'),
   edate: () => $('#ev-end-date'),
@@ -261,13 +407,52 @@ const ed = {
 };
 let lastStart = null; // 시작을 옮길 때 일정 길이를 유지하기 위한 이전 시작
 
-function editorStart() { return atTime(ed.sd().value, ed.allDay().checked ? '00:00' : ed.st().value); }
-function editorEnd() { return atTime(ed.edate().value, ed.allDay().checked ? '00:00' : ed.et().value); }
+/** 음력 입력에서 고른 날짜의 양력 Date (없으면 null) */
+function editorLunarSolar() {
+  return lunarToSolar(Number(ed.ly().value), Number(ed.lm().value), Number(ed.ld().value), ed.lleap().checked);
+}
+
+function editorStart() {
+  const time = ed.allDay().checked ? '00:00' : ed.st().value;
+  if (ed.lunar().checked) { const d = editorLunarSolar(); return d ? atTime(ymd(d), time) : new Date(NaN); }
+  return atTime(ed.sd().value, time);
+}
+function editorEnd() {
+  const time = ed.allDay().checked ? '00:00' : ed.et().value;
+  if (ed.lunar().checked) { const d = editorLunarSolar(); return d ? atTime(ymd(d), time) : new Date(NaN); } // 음력 일정은 하루짜리
+  return atTime(ed.edate().value, time);
+}
 
 function setEditorRange(start, end) {
   ed.sd().value = ymd(start); ed.st().value = hm(start);
   ed.edate().value = ymd(end); ed.et().value = hm(end);
   lastStart = editorStart();
+}
+
+function fillSelect(sel, values, label, value) {
+  sel.replaceChildren();
+  for (const v of values) sel.add(new Option(label(v), v));
+  sel.value = value;
+}
+
+/** 음력 입력칸을 양력 날짜 [date] 에 맞춘다 */
+function setLunarInputs(date) {
+  const l = lunarOf(date);
+  if (!l) return;
+  const y = lunarYearOf(date);
+  const thisYear = new Date().getFullYear();
+  const years = [];
+  for (let i = Math.min(y, thisYear) - 10; i <= Math.max(y, thisYear) + 10; i++) years.push(i);
+  fillSelect(ed.ly(), years, (v) => `${v}년`, y);
+  fillSelect(ed.lm(), [...Array(12).keys()].map((i) => i + 1), (v) => `${v}월`, l.month);
+  fillSelect(ed.ld(), [...Array(30).keys()].map((i) => i + 1), (v) => `${v}일`, l.day);
+  ed.lleap().checked = l.leap;
+}
+
+function setRepeat(value) {
+  cal.repeat = value;
+  for (const b of document.querySelectorAll('#ev-repeat button')) b.classList.toggle('selected', b.dataset.repeat === value);
+  updateEditor();
 }
 
 function openEditor(event) {
@@ -276,9 +461,10 @@ function openEditor(event) {
   ed.title().value = event?.title || '';
   ed.note().value = event?.note || '';
   ed.allDay().checked = !!event?.all_day;
+  ed.lunar().checked = false; // 날짜를 먼저 채우고 아래에서 켠다
   if (event) {
     if (event.all_day) {
-      const [sd, edStr] = eventDates(event);
+      const [sd, edStr] = occDates(new Date(event.starts_at), new Date(event.ends_at), true);
       setEditorRange(atTime(sd, '09:00'), atTime(edStr, '10:00'));
     } else {
       setEditorRange(new Date(event.starts_at), new Date(event.ends_at));
@@ -294,8 +480,12 @@ function openEditor(event) {
     }
     setEditorRange(start, new Date(start.getTime() + 3600_000));
   }
+  setLunarInputs(parseYmd(ed.sd().value));
+  ed.lunar().checked = !!event?.lunar && !!lunarFmt;
+  $('#ev-lunar-row').hidden = !lunarFmt;
+  lastStart = editorStart();
   $('#ev-delete').hidden = !event;
-  updateEditor();
+  setRepeat(event?.repeat || 'none');
   $('#event-editor').hidden = false;
   if (!event) ed.title().focus();
 }
@@ -305,27 +495,59 @@ function closeEditor() {
   cal.editing = null;
 }
 
-/** 입력이 바뀔 때마다: 종일이면 시간 숨김, 저장 버튼 활성/오류 표시 */
+function onLunarToggle() {
+  if (ed.lunar().checked) {
+    setLunarInputs(parseYmd(ed.sd().value));
+  } else {
+    // 끌 때: 음력으로 고른 날짜를 양력 칸에 옮겨 둔다
+    const d = editorLunarSolar();
+    if (d) { ed.sd().value = ymd(d); ed.edate().value = ymd(d); }
+  }
+  lastStart = editorStart();
+  updateEditor();
+}
+
+/** 입력이 바뀔 때마다: 보이는 칸 정리, 저장 버튼 활성/오류 표시, 반복 미리보기 */
 function updateEditor() {
   const allDay = ed.allDay().checked;
+  const lunar = ed.lunar().checked;
   ed.st().hidden = allDay;
   ed.et().hidden = allDay;
+  ed.sd().hidden = lunar;
+  ed.edate().hidden = lunar;
+  for (const row of document.querySelectorAll('#event-editor .when')) row.hidden = lunar && allDay;
+  $('#ev-lunar-box').hidden = !lunar;
+
+  const solar = lunar ? editorLunarSolar() : null;
+  const solarEl = $('#ev-lunar-solar');
+  solarEl.classList.toggle('error', lunar && !solar);
+  solarEl.textContent = !lunar ? '' : solar
+    ? `양력 ${solar.getFullYear()}. ${solar.getMonth() + 1}. ${solar.getDate()}. (${WEEKDAYS[solar.getDay()]})`
+    : `그 해에는 윤${ed.lm().value}월이 없습니다.`;
+
   const start = editorStart();
   const end = editorEnd();
-  const badRange = !(start <= end) || isNaN(start) || isNaN(end);
+  const invalidDate = isNaN(start) || isNaN(end);
+  const badRange = !invalidDate && !(start <= end);
   const err = $('#ev-error');
   err.hidden = !badRange;
   err.textContent = badRange ? '종료가 시작보다 빠릅니다.' : '';
-  $('#ev-save').disabled = badRange || !ed.title().value.trim();
+  $('#ev-save').disabled = invalidDate || badRange || !ed.title().value.trim();
+
+  const preview = $('#ev-repeat-preview');
+  const label = cal.repeat !== 'none' && !invalidDate
+    ? repeatLabel({ starts_at: start.toISOString(), repeat: cal.repeat, lunar })
+    : null;
+  preview.textContent = label ? `↻ ${label}` : '';
 }
 
 /** 시작을 옮기면 일정 길이를 유지한 채 종료도 같이 옮긴다 */
 function onStartChanged() {
   const newStart = editorStart();
-  if (lastStart && !isNaN(newStart)) {
+  if (lastStart && !isNaN(newStart) && !isNaN(lastStart)) {
     const length = Math.max(0, editorEnd() - lastStart);
-    const newEnd = new Date(newStart.getTime() + length);
-    ed.edate().value = ymd(newEnd);
+    const newEnd = new Date(newStart.getTime() + (isNaN(length) ? 3600_000 : length));
+    if (!ed.lunar().checked) ed.edate().value = ymd(newEnd);
     if (!ed.allDay().checked) ed.et().value = hm(newEnd);
   }
   lastStart = newStart;
@@ -338,10 +560,11 @@ async function saveEvent() {
   const allDay = ed.allDay().checked;
   const start = editorStart();
   const end = editorEnd();
-  if (!title || !(start <= end)) { updateEditor(); return; }
+  if (!title || isNaN(start) || isNaN(end) || !(start <= end)) { updateEditor(); return; }
   const row = {
     family_id: state.family.id, title, note,
     starts_at: start.toISOString(), ends_at: end.toISOString(), all_day: allDay,
+    repeat: cal.repeat, lunar: ed.lunar().checked,
   };
   const btn = $('#ev-save');
   btn.disabled = true;
@@ -360,7 +583,8 @@ async function saveEvent() {
 async function deleteEvent() {
   const e = cal.editing;
   if (!e) return;
-  if (!confirm(`'${e.title}' 일정을 삭제할까요?\n가족 모두의 달력에서 지워집니다.`)) return;
+  const what = e.repeat && e.repeat !== 'none' ? `'${e.title}' 반복 일정 전체를` : `'${e.title}' 일정을`;
+  if (!confirm(`${what} 삭제할까요?\n가족 모두의 달력에서 지워집니다.`)) return;
   try {
     await must(sb.from('events').delete().eq('id', e.id));
     closeEditor();
@@ -386,14 +610,10 @@ $('#cal-title').addEventListener('click', () => {
   if (!box.hidden) { box.hidden = true; return; }
   const y = cal.month.getFullYear();
   const thisYear = new Date().getFullYear();
-  const ys = $('#cal-year');
-  ys.replaceChildren();
-  for (let i = Math.min(y, thisYear) - 10; i <= Math.max(y, thisYear) + 10; i++) ys.add(new Option(`${i}년`, i));
-  ys.value = y;
-  const ms = $('#cal-month');
-  ms.replaceChildren();
-  for (let i = 1; i <= 12; i++) ms.add(new Option(`${i}월`, i));
-  ms.value = cal.month.getMonth() + 1;
+  const years = [];
+  for (let i = Math.min(y, thisYear) - 10; i <= Math.max(y, thisYear) + 10; i++) years.push(i);
+  fillSelect($('#cal-year'), years, (v) => `${v}년`, y);
+  fillSelect($('#cal-month'), [...Array(12).keys()].map((i) => i + 1), (v) => `${v}월`, cal.month.getMonth() + 1);
   box.hidden = false;
 });
 $('#cal-jump-go').addEventListener('click', () => {
@@ -401,6 +621,7 @@ $('#cal-jump-go').addEventListener('click', () => {
   goToMonth(new Date(Number($('#cal-year').value), Number($('#cal-month').value) - 1, 1));
 });
 $('#cal-jump-cancel').addEventListener('click', () => { $('#cal-jump').hidden = true; });
+
 window.addEventListener('popstate', () => { if (cal.open) closeCalendar(true); });
 
 // 달력을 좌우로 밀어 달 바꾸기
@@ -423,10 +644,18 @@ $('#ev-save').addEventListener('click', saveEvent);
 $('#ev-delete').addEventListener('click', deleteEvent);
 $('#ev-title').addEventListener('input', updateEditor);
 $('#ev-allday').addEventListener('change', updateEditor);
+$('#ev-lunar').addEventListener('change', onLunarToggle);
+// 음력 날짜를 바꾸면 시간은 그대로, 날짜만 바뀐다 (음력 일정은 하루짜리)
+for (const id of ['#ev-ly', '#ev-lm', '#ev-ld', '#ev-lleap']) {
+  $(id).addEventListener('change', () => { lastStart = editorStart(); updateEditor(); });
+}
 $('#ev-start-date').addEventListener('change', onStartChanged);
 $('#ev-start-time').addEventListener('change', onStartChanged);
 $('#ev-end-date').addEventListener('change', updateEditor);
 $('#ev-end-time').addEventListener('change', updateEditor);
+for (const b of document.querySelectorAll('#ev-repeat button')) {
+  b.addEventListener('click', () => setRepeat(b.dataset.repeat));
+}
 
 // 화면에 다시 돌아오면 최신 일정으로
 document.addEventListener('visibilitychange', () => {

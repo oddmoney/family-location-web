@@ -85,3 +85,13 @@ button.danger { color: #c62828; border-color: #e0a0a0; padding: 10px; }
 .title-btn { border: none; background: none; font-size: 18px; font-weight: 700; padding: 4px 8px; }
 #cal-jump { justify-content: center; margin: 4px 0 8px; flex-wrap: wrap; }
 #cal-jump select { font: inherit; font-size: 16px; padding: 6px 8px; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
+#cal-day-title .lunar { margin-left: 10px; font-size: 13px; font-weight: 400; color: #999; }
+.repeat-label { color: #c0392b; font-size: 13px; margin-top: 2px; }
+#ev-lunar-row .muted { margin-left: 4px; }
+.lunar-pick { flex-wrap: wrap; }
+.lunar-pick select { font: inherit; font-size: 16px; padding: 6px 8px; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
+#ev-lunar-solar { margin-top: 6px; font-size: 14px; }
+#ev-lunar-solar.error { color: #c62828; }
+#ev-repeat { flex-wrap: wrap; margin-top: 4px; }
+#ev-repeat button { color: #1d1d1f; }
+#ev-repeat button { font-size: 15px; }

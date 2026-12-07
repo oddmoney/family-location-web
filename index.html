@@ -96,9 +96,28 @@
       </div>
       <label class="field">제목<input id="ev-title" maxlength="100" autocomplete="off"></label>
       <label class="row check"><input type="checkbox" id="ev-allday"> 종일</label>
+      <label class="row check" id="ev-lunar-row"><input type="checkbox" id="ev-lunar"> 음력 <span class="muted">음력 날짜로 입력 (생일·제사 등)</span></label>
+      <div id="ev-lunar-box" hidden>
+        <div class="row lunar-pick">
+          <select id="ev-ly" aria-label="음력 연도"></select>
+          <select id="ev-lm" aria-label="음력 월"></select>
+          <select id="ev-ld" aria-label="음력 일"></select>
+          <label class="check"><input type="checkbox" id="ev-lleap"> 윤달</label>
+        </div>
+        <div id="ev-lunar-solar" class="muted"></div>
+      </div>
       <div class="row when"><span>시작</span><input type="date" id="ev-start-date"><input type="time" id="ev-start-time"></div>
       <div class="row when"><span>종료</span><input type="date" id="ev-end-date"><input type="time" id="ev-end-time"></div>
       <p id="ev-error" class="error" hidden></p>
+      <div class="field">반복
+        <div class="row" id="ev-repeat">
+          <button data-repeat="none">안 함</button>
+          <button data-repeat="weekly">매주</button>
+          <button data-repeat="monthly">매월</button>
+          <button data-repeat="yearly">매년</button>
+        </div>
+        <div id="ev-repeat-preview" class="repeat-label"></div>
+      </div>
       <label class="field">메모 (선택)<textarea id="ev-note" maxlength="1000" rows="3"></textarea></label>
       <button id="ev-delete" class="danger" hidden>일정 삭제</button>
     </div>
