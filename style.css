@@ -41,3 +41,44 @@ button.selected { background: #fde3e2; border-color: #f0605d; }
 .leaflet-div-icon.member-icon { background: none; border: none; }
 
 #toast { position: fixed; z-index: 1100; left: 50%; transform: translateX(-50%); bottom: 24px; padding: 12px 18px; max-width: 90vw; }
+
+/* ───────────── 일정(달력) ───────────── */
+.center-text { text-align: center; }
+#calendar { position: fixed; inset: 0; z-index: 950; background: #fff; overflow: auto;
+  padding: max(8px, env(safe-area-inset-top)) 8px calc(80px + env(safe-area-inset-bottom)); }
+.cal-wrap { max-width: 720px; margin: 0 auto; }
+.cal-nav { margin: 4px 0; font-size: 18px; }
+.cal-nav button { border: none; }
+#cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; touch-action: pan-y; }
+#cal-grid .wd { text-align: center; font-size: 12px; color: #666; padding: 4px 0; }
+#cal-grid .day { min-height: 64px; border-radius: 6px; padding: 2px; cursor: pointer; display: flex; flex-direction: column; align-items: center; overflow: hidden; }
+#cal-grid .day.selected { background: #fde3e2; }
+#cal-grid .day.other { opacity: .4; }
+#cal-grid .num { width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; font-size: 12px; }
+#cal-grid .day.today .num { background: #f0605d; color: #fff; font-weight: 700; }
+#cal-grid .sun, #cal-grid .day.sun .num { color: #d32f2f; }
+#cal-grid .sat, #cal-grid .day.sat .num { color: #1976d2; }
+#cal-grid .day.today .num { color: #fff; }
+#cal-grid .label { width: 100%; margin-top: 1px; padding: 0 2px; border-radius: 3px; font-size: 10px; line-height: 13px;
+  color: #fff; white-space: nowrap; overflow: hidden; }
+#cal-grid .more { font-size: 10px; color: #666; }
+#cal-day-title { font-size: 15px; margin: 14px 8px 6px; }
+#cal-day-events { list-style: none; margin: 0; padding: 0; }
+#cal-day-events li { display: flex; gap: 10px; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: #f6f6f8; cursor: pointer; }
+#cal-day-events li.empty { background: none; color: #666; cursor: default; }
+#cal-day-events .bar { width: 5px; border-radius: 3px; flex-shrink: 0; }
+#cal-day-events .title { font-weight: 600; font-size: 16px; }
+#cal-day-events .note { white-space: pre-wrap; margin-top: 2px; }
+.fab { position: fixed; z-index: 960; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+
+#event-editor { z-index: 1000; align-items: flex-start; overflow: auto; }
+.editor { width: 100%; max-width: 480px; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.editor .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #444; }
+.editor input, .editor textarea { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; color: #1d1d1f; }
+.editor .check { font-size: 16px; }
+.editor .check input { width: 20px; height: 20px; }
+.editor .when span { width: 36px; flex-shrink: 0; }
+.editor .when input[type=date] { flex: 1; min-width: 0; }
+.editor .when input[type=time] { width: 110px; }
+.error { color: #c62828; margin: 0; font-size: 13px; }
+button.danger { color: #c62828; border-color: #e0a0a0; padding: 10px; }

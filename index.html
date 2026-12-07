@@ -39,6 +39,7 @@
     <strong id="family-name"></strong>
     <span class="spacer"></span>
     <span id="me-name" class="muted"></span>
+    <button id="cal-open">일정</button>
     <button class="signout-btn link">로그아웃</button>
   </header>
 
@@ -61,6 +62,42 @@
     </div>
   </aside>
 
+  <section id="calendar" hidden>
+    <div class="cal-wrap">
+      <div class="row">
+        <button id="cal-close" class="link">‹ 지도</button>
+        <strong class="grow center-text">가족 일정</strong>
+        <button id="cal-today" class="link">오늘</button>
+      </div>
+      <div class="row cal-nav">
+        <button id="cal-prev" aria-label="이전 달">◀</button>
+        <strong id="cal-title" class="grow center-text"></strong>
+        <button id="cal-next" aria-label="다음 달">▶</button>
+      </div>
+      <div id="cal-grid"></div>
+      <h3 id="cal-day-title"></h3>
+      <ul id="cal-day-events"></ul>
+    </div>
+    <button id="cal-add" class="primary fab">+ 일정 추가</button>
+  </section>
+
+  <section id="event-editor" class="overlay" hidden>
+    <div class="card editor">
+      <div class="row">
+        <button id="ev-cancel" class="link">취소</button>
+        <strong id="ev-heading" class="grow center-text"></strong>
+        <button id="ev-save" class="primary">저장</button>
+      </div>
+      <label class="field">제목<input id="ev-title" maxlength="100" autocomplete="off"></label>
+      <label class="row check"><input type="checkbox" id="ev-allday"> 종일</label>
+      <div class="row when"><span>시작</span><input type="date" id="ev-start-date"><input type="time" id="ev-start-time"></div>
+      <div class="row when"><span>종료</span><input type="date" id="ev-end-date"><input type="time" id="ev-end-time"></div>
+      <p id="ev-error" class="error" hidden></p>
+      <label class="field">메모 (선택)<textarea id="ev-note" maxlength="1000" rows="3"></textarea></label>
+      <button id="ev-delete" class="danger" hidden>일정 삭제</button>
+    </div>
+  </section>
+
   <div id="toast" class="card" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
@@ -69,5 +106,6 @@
           integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
+  <script src="calendar.js"></script>
 </body>
 </html>
