@@ -82,3 +82,6 @@ button.selected { background: #fde3e2; border-color: #f0605d; }
 .editor .when input[type=time] { width: 110px; }
 .error { color: #c62828; margin: 0; font-size: 13px; }
 button.danger { color: #c62828; border-color: #e0a0a0; padding: 10px; }
+.title-btn { border: none; background: none; font-size: 18px; font-weight: 700; padding: 4px 8px; }
+#cal-jump { justify-content: center; margin: 4px 0 8px; flex-wrap: wrap; }
+#cal-jump select { font: inherit; font-size: 16px; padding: 6px 8px; border: 1px solid #ccc; border-radius: 8px; background: #fff; }

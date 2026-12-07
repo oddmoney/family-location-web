@@ -71,8 +71,14 @@
       </div>
       <div class="row cal-nav">
         <button id="cal-prev" aria-label="이전 달">◀</button>
-        <strong id="cal-title" class="grow center-text"></strong>
+        <span class="grow center-text"><button id="cal-title" class="title-btn"></button></span>
         <button id="cal-next" aria-label="다음 달">▶</button>
+      </div>
+      <div id="cal-jump" class="row" hidden>
+        <select id="cal-year" aria-label="연도"></select>
+        <select id="cal-month" aria-label="월"></select>
+        <button id="cal-jump-go" class="primary">이동</button>
+        <button id="cal-jump-cancel" class="link">취소</button>
       </div>
       <div id="cal-grid"></div>
       <h3 id="cal-day-title"></h3>

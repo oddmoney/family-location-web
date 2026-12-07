@@ -56,6 +56,30 @@ function timeLabel(e) {
   return `${md(s)} ${hm(s)} – ${md(t)} ${hm(t)}`;
 }
 
+// 음력(한국 단기력). 브라우저가 단기력을 모르면 중국 음력(거의 같음), 그것도 없으면 표시하지 않는다.
+const lunarFmt = (() => {
+  for (const c of ['dangi', 'chinese']) {
+    try {
+      const f = new Intl.DateTimeFormat(`ko-KR-u-ca-${c}`, { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' });
+      if (f.resolvedOptions().calendar === c) return f;
+    } catch (_) { /* 지원 안 함 */ }
+  }
+  return null;
+})();
+
+/** 예: "10월 28일", 윤달이면 "윤6월 1일" */
+function lunarLabel(date) {
+  if (!lunarFmt) return '';
+  // 정오로 맞춰 날짜 경계 문제를 피한다 (서울 기준 정오 = UTC 03시)
+  const noon = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 3));
+  const parts = lunarFmt.formatToParts(noon);
+  const month = parts.find((p) => p.type === 'month')?.value ?? '';
+  const day = parts.find((p) => p.type === 'day')?.value ?? '';
+  if (!month || !day) return '';
+  const m = month.replace(/월$/, '');
+  return `${m}월 ${day.replace(/일$/, '')}일`;
+}
+
 const nameOf = (id) => (id && state.profiles.get(id)?.display_name) || '알 수 없음';
 
 // ───────────── 열기 / 닫기 / 불러오기 ─────────────
@@ -112,6 +136,7 @@ async function loadEvents() {
 }
 
 function goToMonth(month, selected) {
+  $('#cal-jump').hidden = true;
   cal.month = new Date(month.getFullYear(), month.getMonth(), 1);
   const today = new Date();
   const isThisMonth = cal.month.getFullYear() === today.getFullYear() && cal.month.getMonth() === today.getMonth();
@@ -125,7 +150,7 @@ const shiftMonth = (n) => goToMonth(new Date(cal.month.getFullYear(), cal.month.
 // ───────────── 그리기 ─────────────
 
 function renderCalendar() {
-  $('#cal-title').textContent = `${cal.month.getFullYear()}년 ${cal.month.getMonth() + 1}월`;
+  $('#cal-title').textContent = `${cal.month.getFullYear()}년 ${cal.month.getMonth() + 1}월 ▾`;
   const grid = $('#cal-grid');
   grid.replaceChildren();
   WEEKDAYS.forEach((w, i) => {
@@ -176,7 +201,9 @@ function renderCalendar() {
 }
 
 function renderDayEvents() {
-  $('#cal-day-title').textContent = dayTitleFmt.format(parseYmd(cal.selected));
+  const day = parseYmd(cal.selected);
+  const lunar = lunarLabel(day);
+  $('#cal-day-title').textContent = dayTitleFmt.format(day) + (lunar ? `  ·  음력 ${lunar}` : '');
   const ul = $('#cal-day-events');
   ul.replaceChildren();
   const list = eventsOn(cal.selected);
@@ -352,6 +379,28 @@ $('#cal-today').addEventListener('click', () => goToMonth(new Date()));
 $('#cal-prev').addEventListener('click', () => shiftMonth(-1));
 $('#cal-next').addEventListener('click', () => shiftMonth(1));
 $('#cal-add').addEventListener('click', () => openEditor(null));
+
+// 연월 콤보박스로 한 번에 이동
+$('#cal-title').addEventListener('click', () => {
+  const box = $('#cal-jump');
+  if (!box.hidden) { box.hidden = true; return; }
+  const y = cal.month.getFullYear();
+  const thisYear = new Date().getFullYear();
+  const ys = $('#cal-year');
+  ys.replaceChildren();
+  for (let i = Math.min(y, thisYear) - 10; i <= Math.max(y, thisYear) + 10; i++) ys.add(new Option(`${i}년`, i));
+  ys.value = y;
+  const ms = $('#cal-month');
+  ms.replaceChildren();
+  for (let i = 1; i <= 12; i++) ms.add(new Option(`${i}월`, i));
+  ms.value = cal.month.getMonth() + 1;
+  box.hidden = false;
+});
+$('#cal-jump-go').addEventListener('click', () => {
+  $('#cal-jump').hidden = true;
+  goToMonth(new Date(Number($('#cal-year').value), Number($('#cal-month').value) - 1, 1));
+});
+$('#cal-jump-cancel').addEventListener('click', () => { $('#cal-jump').hidden = true; });
 window.addEventListener('popstate', () => { if (cal.open) closeCalendar(true); });
 
 // 달력을 좌우로 밀어 달 바꾸기
