@@ -7,15 +7,19 @@
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
     script-src 'self' https://cdn.jsdelivr.net https://dapi.kakao.com https://t1.daumcdn.net https://t1.kakaocdn.net;
-    style-src 'self' 'unsafe-inline';
-    img-src 'self' data: blob: https://*.daumcdn.net https://*.kakaocdn.net https://*.kakao.com https://*.supabase.co;
+    style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;
+    img-src 'self' data: blob: https://tile.openstreetmap.org https://*.daumcdn.net https://*.kakaocdn.net https://*.kakao.com https://*.supabase.co;
     connect-src https://*.supabase.co wss://*.supabase.co https://dapi.kakao.com https://*.daumcdn.net https://*.kakaocdn.net;
     base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
   <title>가족 위치</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="map"></div>
+  <div id="map-kakao" class="map"></div>
+  <div id="map-world" class="map" hidden></div>
+  <button id="map-toggle" class="map-toggle" hidden>세계 지도</button>
 
   <section id="signin" class="overlay" hidden>
     <div class="card center">
@@ -125,7 +129,10 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"
           integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
   <script src="config.js"></script>
+  <script src="maps.js"></script>
   <script src="app.js"></script>
   <script src="calendar.js"></script>
 </body>
