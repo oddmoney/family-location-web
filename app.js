@@ -15,21 +15,59 @@ const state = {
   profiles: new Map(), // id -> profile
   locations: new Map(),// user_id -> location
   avatarUrls: new Map(), // avatar_path -> signed url
-  markers: new Map(),  // user_id -> L.Marker
+  markers: new Map(),  // user_id -> { overlay, el } (카카오맵 CustomOverlay)
   history: null,       // { member, hours, points }
-  historyLayers: [],
+  historyLayers: [],   // setMap(null) 로 지울 수 있는 지도 객체들
   channel: null,
   centered: false,
 };
 
 // ───────────── 지도 ─────────────
 
-const map = L.map('map', { zoomControl: false }).setView([37.5665, 126.978], 11);
-L.control.zoom({ position: 'bottomright' }).addTo(map);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-}).addTo(map);
+// 카카오맵. 레벨은 작을수록 확대 (1 = 가장 가까이).
+const MEMBER_LEVEL = 3;
+let map = null;
+
+const ll = (lat, lng) => new kakao.maps.LatLng(lat, lng);
+
+// SDK 는 키를 주소에 넣어 불러와야 해서, config.js 의 키로 스크립트를 붙인다.
+(function loadKakaoMap() {
+  const s = document.createElement('script');
+  s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(cfg.kakaoJsKey || '')}&autoload=false`;
+  s.onload = () => kakao.maps.load(() => {
+    map = new kakao.maps.Map($('#map'), { center: ll(37.5665, 126.978), level: 8 });
+    map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+    kakao.maps.event.addListener(map, 'zoom_changed', applySpread);
+    if (state.family) render();
+  });
+  s.onerror = () => toast('카카오 지도를 불러오지 못했습니다. 잠시 후 새로고침해 보세요.');
+  document.head.appendChild(s);
+})();
+
+function focusOn(lat, lng, level = MEMBER_LEVEL) {
+  if (!map) return;
+  map.setLevel(level);
+  map.panTo(ll(lat, lng));
+}
+
+/** [[lat, lng], ...] 가 모두 화면에 들어오게 */
+function fitPoints(pts) {
+  if (!map || !pts.length) return;
+  if (pts.length === 1) { focusOn(pts[0][0], pts[0][1]); return; }
+  const b = new kakao.maps.LatLngBounds();
+  for (const [lat, lng] of pts) b.extend(ll(lat, lng));
+  map.setBounds(b, 60, 60, 60, 60);
+}
+
+/** 두 지점 사이 거리 (m) */
+function distanceMeters([lat1, lng1], [lat2, lng2]) {
+  const R = 6371000;
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLng = (lng2 - lng1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
 
 // ───────────── 공통 ─────────────
 
@@ -40,6 +78,19 @@ function memberHue(id) {
   return (h & 0x7fffffff) % 360;
 }
 const memberColor = (id) => `hsl(${memberHue(id)}, 52%, 58%)`;
+
+/** 지도 선 색 (카카오맵은 #rrggbb 를 쓴다) */
+function memberHex(id) {
+  const h = memberHue(id) / 360;
+  const sat = 0.52;
+  const l = 0.58;
+  const f = (n) => {
+    const k = (n + h * 12) % 12;
+    const c = l - sat * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(c * 255).toString(16).padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
 
 function avatarEl(profile, size) {
   const el = document.createElement('span');
@@ -177,32 +228,45 @@ function renderMembers() {
     btn.addEventListener('click', (e) => { e.stopPropagation(); openHistory(p, 24); });
     li.appendChild(btn);
 
-    li.addEventListener('click', () => { if (loc) map.flyTo([loc.latitude, loc.longitude], 16); });
+    li.addEventListener('click', () => { if (loc) focusOn(loc.latitude, loc.longitude); });
     ul.appendChild(li);
   }
 }
 
 const ICON = 56;
 
-// shift: 겹친 마커를 화면에서만 비켜 놓을 픽셀 이동량 [x, y]
-function memberIcon(profile, shift = [0, 0]) {
-  const half = ICON / 2;
-  return L.divIcon({
-    className: 'member-icon', html: avatarEl(profile, ICON),
-    iconSize: [ICON, ICON], iconAnchor: [half - shift[0], half - shift[1]],
-  });
+/** 지도 위 아이콘: 동그란 아바타 + 아래 이름. 아바타 가운데가 위치. */
+function markerEl(profile, caption, onClick) {
+  const el = document.createElement('div');
+  el.className = 'member-marker';
+  el.style.width = el.style.height = `${ICON}px`;
+  el.appendChild(avatarEl(profile, ICON));
+  const name = document.createElement('div');
+  name.className = 'marker-name';
+  name.textContent = caption;
+  el.appendChild(name);
+  if (onClick) el.addEventListener('click', onClick);
+  return el;
+}
+
+function newOverlay(lat, lng, el) {
+  return new kakao.maps.CustomOverlay({ position: ll(lat, lng), content: el, xAnchor: 0.5, yAnchor: 0.5, clickable: true });
 }
 
 // 현재 줌에서 아이콘 크기보다 가까운 마커끼리 묶어 원 모양으로 조금씩 벌린다 (앱과 같은 방식).
 // 아이콘은 여전히 겹치지만 모두의 얼굴이 보여 같은 곳에 있다는 걸 알 수 있다.
 function spreadOffsets() {
+  const proj = map.getProjection();
   const ids = [...state.markers.keys()].sort();
-  const pts = ids.map((id) => { const l = state.locations.get(id); return map.latLngToLayerPoint([l.latitude, l.longitude]); });
+  const pts = ids.map((id) => {
+    const l = state.locations.get(id);
+    return proj.containerPointFromCoords(ll(l.latitude, l.longitude));
+  });
   const parent = ids.map((_, i) => i);
   const find = (i) => { while (parent[i] !== i) i = parent[i]; return i; };
   for (let i = 0; i < ids.length; i++) {
     for (let j = i + 1; j < ids.length; j++) {
-      if (pts[i].distanceTo(pts[j]) < ICON) parent[find(i)] = find(j);
+      if (Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) < ICON) parent[find(i)] = find(j);
     }
   }
   const groups = new Map();
@@ -220,47 +284,47 @@ function spreadOffsets() {
 }
 
 function applySpread() {
+  if (!map) return;
   const spread = spreadOffsets();
   for (const [id, m] of state.markers) {
-    const p = state.profiles.get(id);
-    if (p) m.setIcon(memberIcon(p, spread.get(id)));
+    const [dx, dy] = spread.get(id) || [0, 0];
+    m.el.style.transform = `translate(${dx}px, ${dy}px)`;
   }
 }
-map.on('zoomend', applySpread);
 
 function renderMarkers() {
+  if (!map) return;
   const seen = new Set();
   for (const p of state.profiles.values()) {
     const loc = state.locations.get(p.id);
     if (!loc) continue;
     seen.add(p.id);
-    const latlng = [loc.latitude, loc.longitude];
+    const el = markerEl(p, p.display_name, () => focusOn(loc.latitude, loc.longitude));
+    el.title = `${p.display_name} · ${timeAgo(loc.updated_at)}`;
     let m = state.markers.get(p.id);
     if (!m) {
-      m = L.marker(latlng, { icon: memberIcon(p) }).addTo(map);
+      m = { overlay: newOverlay(loc.latitude, loc.longitude, el), el };
+      m.overlay.setMap(map);
       state.markers.set(p.id, m);
     } else {
-      m.setLatLng(latlng).setIcon(memberIcon(p));
+      m.overlay.setPosition(ll(loc.latitude, loc.longitude));
+      m.overlay.setContent(el);
+      m.el = el;
     }
-    const tip = document.createElement('div');
-    tip.textContent = `${p.display_name} · ${timeAgo(loc.updated_at)}`;
-    m.bindTooltip(tip, { direction: 'top', offset: [0, -ICON / 2] });
   }
   for (const [id, m] of state.markers) {
-    if (!seen.has(id)) { m.remove(); state.markers.delete(id); }
+    if (!seen.has(id)) { m.overlay.setMap(null); state.markers.delete(id); }
   }
   if (!state.centered && seen.size) {
     const pts = [...seen].map((id) => { const l = state.locations.get(id); return [l.latitude, l.longitude]; });
-    if (pts.length === 1) map.setView(pts[0], 15); else map.fitBounds(pts, { padding: [60, 60] });
+    if (pts.length === 1) focusOn(pts[0][0], pts[0][1], 4); else fitPoints(pts);
     state.centered = true;
   }
   applySpread();
 }
 
 function setMarkersVisible(visible) {
-  for (const m of state.markers.values()) {
-    if (visible) m.addTo(map); else m.remove();
-  }
+  for (const m of state.markers.values()) m.overlay.setMap(visible ? map : null);
 }
 
 // ───────────── 이동 기록 ─────────────
@@ -299,7 +363,7 @@ async function openHistory(profile, hours) {
 }
 
 function clearHistoryLayers() {
-  for (const l of state.historyLayers) l.remove();
+  for (const l of state.historyLayers) l.setMap(null);
   state.historyLayers = [];
 }
 
@@ -313,14 +377,19 @@ function renderHistory() {
     return;
   }
   const latlngs = points.map((p) => [p.latitude, p.longitude]);
-  if (latlngs.length > 1) {
-    state.historyLayers.push(L.polyline(latlngs, { color: memberColor(member.id), weight: 5, opacity: 0.85 }).addTo(map));
-    map.fitBounds(latlngs, { padding: [60, 60] });
-  } else {
-    map.setView(latlngs[0], 16);
+  if (map && latlngs.length > 1) {
+    const line = new kakao.maps.Polyline({
+      path: latlngs.map(([lat, lng]) => ll(lat, lng)),
+      strokeWeight: 5, strokeColor: memberHex(member.id), strokeOpacity: 0.85,
+    });
+    line.setMap(map);
+    state.historyLayers.push(line);
   }
-  const marker = L.marker(latlngs[latlngs.length - 1], { icon: memberIcon(member) }).addTo(map);
-  state.historyLayers.push(marker);
+  fitPoints(latlngs);
+  const last = latlngs[latlngs.length - 1];
+  const markerElement = markerEl(member, member.display_name);
+  const marker = map ? newOverlay(last[0], last[1], markerElement) : null;
+  if (marker) { marker.setMap(map); state.historyLayers.push(marker); }
 
   const time = document.createElement('div');
   time.className = 'time';
@@ -336,7 +405,7 @@ function renderHistory() {
   const update = () => {
     const p = points[Number(slider.value)];
     time.textContent = formatTime(p.recorded_at);
-    marker.setLatLng([p.latitude, p.longitude]);
+    if (marker) marker.setPosition(ll(p.latitude, p.longitude));
   };
   slider.addEventListener('input', update);
   update();
@@ -347,7 +416,7 @@ function renderHistory() {
 
 function totalDistance(latlngs) {
   let d = 0;
-  for (let i = 1; i < latlngs.length; i++) d += map.distance(latlngs[i - 1], latlngs[i]);
+  for (let i = 1; i < latlngs.length; i++) d += distanceMeters(latlngs[i - 1], latlngs[i]);
   return d;
 }
 
