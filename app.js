@@ -230,7 +230,7 @@ function markerEl(profile, title, onClick) {
 }
 
 // 현재 줌에서 아이콘 크기보다 가까운 마커끼리 묶어 원 모양으로 조금씩 벌린다 (앱과 같은 방식).
-// 아이콘 크기의 20~30%만 비켜서 많이 겹치되 가장자리가 조금씩 보이게 한다.
+// 아이콘 크기의 12~18%만 비켜서 거의 겹치되 가장자리가 살짝 보이게 한다.
 function spreadOffsets(m) {
   const ids = [...state.markers.keys()].sort();
   const pts = ids.map((id) => {
@@ -249,7 +249,7 @@ function spreadOffsets(m) {
   const result = new Map();
   for (const g of groups.values()) {
     if (g.length < 2) continue;
-    const radius = ICON * Math.min(0.3, 0.15 + 0.025 * g.length);
+    const radius = ICON * Math.min(0.18, 0.08 + 0.02 * g.length);
     g.forEach((idx, k) => {
       const a = -Math.PI / 2 + (2 * Math.PI * k) / g.length;
       result.set(ids[idx], [radius * Math.cos(a), radius * Math.sin(a)]);
