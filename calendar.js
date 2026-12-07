@@ -102,6 +102,75 @@ function lunarToSolar(year, month, day, leap) {
   return null;
 }
 
+// ───────────── 공휴일 ─────────────
+// 앱 Holidays.kt 와 같은 규칙. 양력·음력 공휴일 + 대체공휴일 + 아래 임시공휴일.
+
+const EXTRA_HOLIDAYS = { '2026-06-03': '지방선거', '2028-04-12': '국회의원 선거' };
+const holidayCache = new Map();
+
+function holidaysOf(year) {
+  let map = holidayCache.get(year);
+  if (map) return map;
+  const names = new Map(); // 'YYYY-MM-DD' -> [이름]
+  const add = (d, n) => { const k = ymd(d); if (!names.has(k)) names.set(k, []); names.get(k).push(n); };
+  const fixed = (m, day, n) => { const d = new Date(year, m - 1, day); add(d, n); return d; };
+  const isHol = (d) => names.has(ymd(d));
+
+  fixed(1, 1, '신정');
+  const samil = fixed(3, 1, '삼일절');
+  const children = fixed(5, 5, '어린이날');
+  fixed(6, 6, '현충일');
+  const liberation = fixed(8, 15, '광복절');
+  const foundation = fixed(10, 3, '개천절');
+  const hangul = fixed(10, 9, '한글날');
+  const christmas = fixed(12, 25, '성탄절');
+
+  const around = (d) => (d ? [addDays(d, -1), d, addDays(d, 1)] : null);
+  const seol = around(lunarToSolar(year, 1, 1, false));
+  seol?.forEach((d) => add(d, '설날'));
+  const buddha = lunarToSolar(year, 4, 8, false);
+  if (buddha) add(buddha, '부처님오신날');
+  const chuseok = around(lunarToSolar(year, 8, 15, false));
+  chuseok?.forEach((d) => add(d, '추석'));
+  for (const [k, n] of Object.entries(EXTRA_HOLIDAYS)) if (k.startsWith(`${year}-`)) add(parseYmd(k), n);
+
+  // 대체공휴일: 설·추석 연휴가 일요일이나 다른 공휴일과 겹치면 연휴 다음 첫 비공휴일
+  if (year >= 2014) {
+    for (const group of [seol, chuseok]) {
+      if (!group) continue;
+      if (group.some((d) => d.getDay() === 0 || names.get(ymd(d)).length > 1)) {
+        let d = addDays(group[2], 1);
+        while (isHol(d) || d.getDay() === 0) d = addDays(d, 1);
+        add(d, '대체공휴일');
+      }
+    }
+  }
+  // 대체공휴일: 아래 공휴일이 토·일요일이나 다른 공휴일과 겹치면 다음 첫 평일 (같은 날 겹치면 하루만)
+  const rule = [];
+  if (year >= 2014) rule.push(children);
+  if (year >= 2021) rule.push(liberation, foundation, hangul);
+  if (year >= 2022) rule.push(samil);
+  if (year >= 2023) { if (buddha) rule.push(buddha); rule.push(christmas); }
+  const lunarDays = new Set([...(seol || []), ...(chuseok || [])].map(ymd));
+  const targets = [...new Set(rule.map(ymd))].sort();
+  for (const k of targets) {
+    const t = parseYmd(k);
+    const weekend = t.getDay() === 0 || t.getDay() === 6;
+    const overlaps = names.get(k).length > 1 && !lunarDays.has(k); // 설·추석과 겹친 건 위에서 처리
+    if (weekend || overlaps) {
+      let d = addDays(t, 1);
+      while (isHol(d) || d.getDay() === 0 || d.getDay() === 6) d = addDays(d, 1);
+      add(d, '대체공휴일');
+    }
+  }
+
+  map = new Map([...names].map(([k, v]) => [k, [...new Set(v)].join(' · ')]));
+  holidayCache.set(year, map);
+  return map;
+}
+
+const holidayName = (d) => holidaysOf(d.getFullYear()).get(ymd(d)) || null;
+
 // ───────────── 반복 펼치기 ─────────────
 
 /** 회차가 걸친 현지 날짜 [시작, 마지막] ('YYYY-MM-DD') */
@@ -295,6 +364,7 @@ function renderCalendar() {
     if (d.getDay() === 0) cell.classList.add('sun');
     if (d.getDay() === 6) cell.classList.add('sat');
     if (ds === todayStr) cell.classList.add('today');
+    if (holidayName(d)) cell.classList.add('holiday');
     if (ds === cal.selected) cell.classList.add('selected');
 
     const num = document.createElement('div');
@@ -330,6 +400,13 @@ function renderDayEvents() {
   const l = lunarOf(day);
   const title = $('#cal-day-title');
   title.replaceChildren(document.createTextNode(dayTitleFmt.format(day)));
+  const hol = holidayName(day);
+  if (hol) {
+    const h = document.createElement('span');
+    h.className = 'holiday-name';
+    h.textContent = hol;
+    title.appendChild(h);
+  }
   if (l) {
     const lunar = document.createElement('span');
     lunar.className = 'lunar';

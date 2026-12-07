@@ -95,3 +95,6 @@ button.danger { color: #c62828; border-color: #e0a0a0; padding: 10px; }
 #ev-repeat { flex-wrap: wrap; margin-top: 4px; }
 #ev-repeat button { color: #1d1d1f; }
 #ev-repeat button { font-size: 15px; }
+#cal-grid .day.holiday .num { color: #d32f2f; }
+#cal-grid .day.today .num { color: #fff; }
+#cal-day-title .holiday-name { margin-left: 8px; color: #d32f2f; }
