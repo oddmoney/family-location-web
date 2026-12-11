@@ -101,3 +101,4 @@ button.danger { color: #c62828; border-color: #e0a0a0; padding: 10px; }
 #cal-grid .day.holiday .num { color: #d32f2f; }
 #cal-grid .day.today .num { color: #fff; }
 #cal-day-title .holiday-name { margin-left: 8px; color: #d32f2f; }
+#family-select { font: inherit; font-weight: 700; font-size: 16px; border: 1px solid #ddd; border-radius: 8px; padding: 4px 6px; background: #fff; max-width: 50vw; }

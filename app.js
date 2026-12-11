@@ -11,7 +11,9 @@ const HISTORY_LIMIT = 5000;
 
 const state = {
   me: null,            // auth user
-  family: null,
+  family: null,        // 보고 있는 가족 그룹
+  families: [],        // 내가 속한 모든 그룹
+  outsiders: new Set(),// 다른 그룹에서만 같이 있는 사람 (실시간 위치 무시)
   profiles: new Map(), // id -> profile
   locations: new Map(),// user_id -> location
   avatarUrls: new Map(), // avatar_path -> signed url
@@ -132,8 +134,9 @@ async function must(promise) {
 }
 
 async function loadFamily() {
-  const families = await must(sb.from('families').select('*').order('created_at').limit(1));
-  state.family = families[0] || null;
+  state.families = await must(sb.from('families').select('*').order('created_at'));
+  const saved = localStorage.getItem('familyId');
+  state.family = state.families.find((f) => f.id === (state.family?.id || saved)) || state.families[0] || null;
   if (!state.family) return;
 
   const members = await must(sb.from('family_members').select('user_id').eq('family_id', state.family.id));
@@ -161,8 +164,10 @@ function subscribeRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'locations' }, async (payload) => {
       const loc = payload.new;
       if (!loc || !loc.user_id) return;
-      if (!state.profiles.has(loc.user_id)) {  // 새 가족이 들어옴
-        await loadFamily();
+      if (state.outsiders.has(loc.user_id)) return; // 다른 그룹에서만 같이 있는 사람
+      if (!state.profiles.has(loc.user_id)) {
+        await loadFamily(); // 새로 들어온 가족일 수 있으니 한 번 확인
+        if (!state.profiles.has(loc.user_id)) { state.outsiders.add(loc.user_id); return; }
       } else {
         state.locations.set(loc.user_id, loc);
       }
@@ -181,6 +186,15 @@ function sortedMembers() {
 
 function render() {
   $('#family-name').textContent = state.family.name;
+  // 그룹이 둘 이상이면 이름 대신 고르는 칸
+  const sel = $('#family-select');
+  const multi = state.families.length > 1;
+  sel.hidden = !multi;
+  $('#family-name').hidden = multi;
+  if (multi) {
+    sel.replaceChildren(...state.families.map((f) => new Option(f.name, f.id)));
+    sel.value = state.family.id;
+  }
   const me = state.profiles.get(state.me.id);
   $('#me-name').textContent = me ? `${me.display_name}님` : '';
   renderMembers();
@@ -432,6 +446,24 @@ for (const b of document.querySelectorAll('.signout-btn')) {
 }
 
 $('#history-close').addEventListener('click', closeHistory);
+
+// 가족 그룹 바꾸기: 구성원/위치/일정이 그 그룹 것으로 바뀐다
+$('#family-select').addEventListener('change', async (e) => {
+  const next = state.families.find((f) => f.id === e.target.value);
+  if (!next || next.id === state.family.id) return;
+  localStorage.setItem('familyId', next.id);
+  if (state.history) closeHistory();
+  state.family = next;
+  state.outsiders.clear();
+  state.centered = false; // 새 그룹 사람들 위치로 다시 맞춤
+  try {
+    await loadFamily();
+    render();
+  } catch (err) {
+    console.error(err);
+    toast('가족 그룹을 불러오지 못했습니다.');
+  }
+});
 // 지금 보는 곳을 유지한 채 카카오맵 ↔ 세계 지도
 $('#map-toggle').addEventListener('click', () => maps.setMode(maps.mode === 'kakao' ? 'world' : 'kakao', true));
 for (const b of document.querySelectorAll('.ranges button')) {
