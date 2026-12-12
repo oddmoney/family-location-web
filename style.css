@@ -52,7 +52,10 @@ button.selected { background: #fde3e2; border-color: #f0605d; }
 .cal-wrap { max-width: 720px; margin: 0 auto; }
 .cal-nav { margin: 4px 0; font-size: 18px; }
 .cal-nav button { border: none; }
-#cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; touch-action: pan-y; }
+#cal-grid { display: flex; gap: 20px; touch-action: pan-y; }
+#cal-grid .month { flex: 1 1 0; min-width: 0; }
+#cal-grid .mtitle { text-align: center; font-weight: 700; margin: 4px 0; }
+#cal-grid .mgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 #cal-grid .wd { text-align: center; font-size: 12px; color: #666; padding: 4px 0; }
 #cal-grid .day { min-height: 64px; border-radius: 6px; padding: 2px; cursor: pointer; display: flex; flex-direction: column; align-items: center; overflow: hidden; }
 #cal-grid .day.selected { background: #fde3e2; }

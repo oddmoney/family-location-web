@@ -14,7 +14,18 @@ const cal = {
   editing: null,    // 수정 중인 일정 (새 일정이면 null)
   repeat: 'none',   // 편집 중 반복 선택
   loadSeq: 0,
+  count: 1,         // 한 번에 보이는 달 수 (화면 폭에 따라 1~3)
 };
+
+/** 화면 폭에 맞는 달 수: 태블릿/모니터에서는 2~3달을 나란히 */
+const monthCountFor = (width) => (width >= 1400 ? 3 : width >= 900 ? 2 : 1);
+const monthAt = (n) => new Date(cal.month.getFullYear(), cal.month.getMonth() + n, 1);
+const lastMonth = () => monthAt(cal.count - 1);
+/** d 가 보이는 달들 중 몇 번째 달인지 (-1: 안 보임) */
+function visibleIndex(d) {
+  const diff = (d.getFullYear() - cal.month.getFullYear()) * 12 + d.getMonth() - cal.month.getMonth();
+  return diff >= 0 && diff < cal.count ? diff : -1;
+}
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const DAY_MS = 86400000;
@@ -273,6 +284,7 @@ function openCalendar() {
   const today = new Date();
   cal.month = new Date(today.getFullYear(), today.getMonth(), 1);
   cal.selected = ymd(today);
+  cal.count = monthCountFor(window.innerWidth);
   cal.events = [];
   cal.occ = [];
   $('#calendar').hidden = false;
@@ -302,7 +314,7 @@ async function loadEvents() {
   if (!cal.open) return;
   const seq = ++cal.loadSeq;
   const from = gridStart(cal.month);
-  const to = addDays(from, 42);
+  const to = addDays(gridStart(lastMonth()), 42);
   try {
     // 반복 일정은 첫 회차가 기간보다 앞서도 필요하므로 따로 가져온다
     const [oneOff, recurring] = await Promise.all([
@@ -331,8 +343,8 @@ function goToMonth(month, selected) {
   $('#cal-jump').hidden = true;
   cal.month = new Date(month.getFullYear(), month.getMonth(), 1);
   const today = new Date();
-  const isThisMonth = cal.month.getFullYear() === today.getFullYear() && cal.month.getMonth() === today.getMonth();
-  cal.selected = selected || ymd(isThisMonth ? today : cal.month);
+  // 오늘이 보이는 달 안에 있으면 오늘, 아니면 첫 달 1일
+  cal.selected = selected || ymd(visibleIndex(today) >= 0 ? today : cal.month);
   renderCalendar();
   loadEvents();
 }
@@ -342,25 +354,48 @@ const shiftMonth = (n) => goToMonth(new Date(cal.month.getFullYear(), cal.month.
 // ───────────── 그리기 ─────────────
 
 function renderCalendar() {
-  $('#cal-title').textContent = `${cal.month.getFullYear()}년 ${cal.month.getMonth() + 1}월 ▾`;
-  const first = gridStart(cal.month);
-  cal.occ = occurrencesBetween(cal.events, first, addDays(first, 41));
+  const ym = (d) => `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
+  const last = lastMonth();
+  const lastLabel = last.getFullYear() === cal.month.getFullYear() ? (last.getMonth() + 1) + '월' : ym(last);
+  $('#cal-title').textContent = cal.count === 1 ? ym(cal.month) + ' ▾' : ym(cal.month) + ' ~ ' + lastLabel + ' ▾';
+  // 한 달이면 720px, 여러 달이면 나란히 놓을 만큼 넓게
+  document.querySelector('.cal-wrap').style.maxWidth = cal.count === 1 ? '' : `${cal.count * 520}px`;
+  cal.occ = occurrencesBetween(cal.events, gridStart(cal.month), addDays(gridStart(last), 41));
 
-  const grid = $('#cal-grid');
-  grid.replaceChildren();
+  const container = $('#cal-grid');
+  container.replaceChildren();
+  for (let m = 0; m < cal.count; m++) container.appendChild(renderMonth(monthAt(m)));
+  renderDayEvents();
+}
+
+/** 한 달 칸 (여러 달이면 위에 "12월" 같은 제목) */
+function renderMonth(month) {
+  const box = document.createElement('div');
+  box.className = 'month';
+  if (cal.count > 1) {
+    const title = document.createElement('div');
+    title.className = 'mtitle';
+    title.textContent = `${month.getFullYear()}년 ${month.getMonth() + 1}월`;
+    box.appendChild(title);
+  }
+  const grid = document.createElement('div');
+  grid.className = 'mgrid';
+  box.appendChild(grid);
   WEEKDAYS.forEach((w, i) => {
     const el = document.createElement('div');
     el.className = 'wd' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '');
     el.textContent = w;
     grid.appendChild(el);
   });
+  const first = gridStart(month);
   const todayStr = ymd(new Date());
   for (let i = 0; i < 42; i++) {
     const d = addDays(first, i);
     const ds = ymd(d);
     const cell = document.createElement('div');
     cell.className = 'day';
-    if (d.getMonth() !== cal.month.getMonth()) cell.classList.add('other');
+    const inMonth = d.getMonth() === month.getMonth();
+    if (!inMonth) cell.classList.add('other');
     if (d.getDay() === 0) cell.classList.add('sun');
     if (d.getDay() === 6) cell.classList.add('sat');
     if (ds === todayStr) cell.classList.add('today');
@@ -387,13 +422,26 @@ function renderCalendar() {
       cell.appendChild(more);
     }
     cell.addEventListener('click', () => {
-      if (d.getMonth() !== cal.month.getMonth()) goToMonth(d, ds);
-      else { cal.selected = ds; renderCalendar(); }
+      const idx = visibleIndex(d);
+      if (idx >= 0) { cal.selected = ds; renderCalendar(); return; }
+      // 보이는 달 밖이면: 앞쪽이면 그 달부터, 뒤쪽이면 그 달이 마지막이 되게
+      const before = d < cal.month;
+      goToMonth(before ? d : new Date(d.getFullYear(), d.getMonth() - (cal.count - 1), 1), ds);
     });
     grid.appendChild(cell);
   }
-  renderDayEvents();
+  return box;
 }
+
+// 화면 크기가 바뀌면(태블릿 회전, 창 크기) 보이는 달 수를 다시 정한다
+window.addEventListener('resize', () => {
+  if (!cal.open) return;
+  const n = monthCountFor(window.innerWidth);
+  if (n === cal.count) return;
+  cal.count = n;
+  renderCalendar();
+  loadEvents();
+});
 
 function renderDayEvents() {
   const day = parseYmd(cal.selected);
