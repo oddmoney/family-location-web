@@ -7,7 +7,8 @@ const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
 });
 
 const $ = (sel) => document.querySelector(sel);
-const HISTORY_LIMIT = 5000;
+const HISTORY_LIMIT = 50000; // 30일치도 담을 수 있게
+const HISTORY_PAGE = 1000;   // 서버가 한 번에 주는 최대 건수
 
 const state = {
   me: null,            // auth user
@@ -349,12 +350,18 @@ async function openHistory(profile, hours) {
   const since = new Date(Date.now() - hours * 3600 * 1000).toISOString();
   const request = state.history;
   try {
-    const points = await must(sb.from('location_history')
-      .select('latitude, longitude, accuracy, recorded_at')
-      .eq('user_id', profile.id)
-      .gte('recorded_at', since)
-      .order('recorded_at')
-      .limit(HISTORY_LIMIT));
+    // 서버는 한 번에 최대 1000건만 주므로 나눠 받는다
+    const points = [];
+    while (points.length < HISTORY_LIMIT) {
+      const page = await must(sb.from('location_history')
+        .select('latitude, longitude, accuracy, recorded_at')
+        .eq('user_id', profile.id)
+        .gte('recorded_at', since)
+        .order('recorded_at')
+        .range(points.length, points.length + HISTORY_PAGE - 1));
+      points.push(...page);
+      if (page.length < HISTORY_PAGE) break;
+    }
     if (state.history !== request) return; // 그 사이 다른 기록을 열었음
     request.points = points;
     renderHistory();
