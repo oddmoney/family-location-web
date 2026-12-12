@@ -223,7 +223,7 @@ function renderMembers() {
 
     const btn = document.createElement('button');
     btn.textContent = '기록';
-    btn.addEventListener('click', (e) => { e.stopPropagation(); openHistory(p, 24); });
+    btn.addEventListener('click', (e) => { e.stopPropagation(); openHistory(p, 6); });
     li.appendChild(btn);
 
     li.addEventListener('click', () => { if (loc) focusOn(loc.latitude, loc.longitude); });
