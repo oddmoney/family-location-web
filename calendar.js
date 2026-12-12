@@ -263,7 +263,7 @@ function repeatLabel(e) {
   }
 }
 
-const nameOf = (id) => (id && state.profiles.get(id)?.display_name) || '알 수 없음';
+const nameOf = (id) => (id && state.profiles.get(id)?.display_name) || '전 구성원'; // 그룹에서 나갔거나 내보내진 사람
 
 // ───────────── 열기 / 닫기 / 불러오기 ─────────────
 
