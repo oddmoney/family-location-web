@@ -87,13 +87,10 @@ button.selected { background: #fde3e2; border-color: #f0605d; }
 .editor .check { font-size: 16px; }
 .editor .check input { width: 20px; height: 20px; }
 .editor .when span { width: 36px; flex-shrink: 0; }
-.editor .when input[type=date] { flex: 1; min-width: 0; }
-.editor .when input[type=time] { width: 110px; }
-.editor .when input.replaced { display: none; }
+.editor .when input[type=date] { flex: 1; min-width: 150px; }
 .time-pick { display: flex; gap: 6px; margin-left: auto; }
 /* 좁은 휴대폰에서는 날짜가 잘리지 않게 시/분 목록을 아랫줄로 */
-.editor .when:has(.time-pick) { flex-wrap: wrap; }
-.editor .when:has(.time-pick) input[type=date] { min-width: 150px; }
+.editor .when { flex-wrap: wrap; }
 .time-pick select { font: inherit; font-size: 16px; padding: 8px 6px; border: 1px solid #ccc; border-radius: 8px; background: #fff; color: #1d1d1f; }
 .error { color: #c62828; margin: 0; font-size: 13px; }
 button.danger { color: #c62828; border-color: #e0a0a0; padding: 10px; }

@@ -560,29 +560,25 @@ function fillSelect(sel, values, label, value) {
   sel.value = value;
 }
 
-// 안드로이드 브라우저의 시간 칸은 시계판이 떠서 불편하다 → 시/분 목록 두 개로 바꾼다.
-// 실제 값은 원래 시간 칸에 그대로 두고, 목록은 그 값을 보여주고 바꾸기만 한다. (아이폰/PC 는 원래 칸 사용)
-const timeSelects = [];
-if (/Android/i.test(navigator.userAgent)) {
-  for (const [input, name] of [[ed.st(), '시작'], [ed.et(), '종료']]) {
-    const box = document.createElement('div');
-    box.className = 'time-pick';
-    const hour = document.createElement('select');
-    const minute = document.createElement('select');
-    hour.setAttribute('aria-label', `${name} 시`);
-    minute.setAttribute('aria-label', `${name} 분`);
-    box.append(hour, minute);
-    input.after(box);
-    input.classList.add('replaced');
-    const changed = () => {
-      input.value = `${pad2(hour.value)}:${pad2(minute.value)}`;
-      input.dispatchEvent(new Event('change'));
-    };
-    hour.addEventListener('change', changed);
-    minute.addEventListener('change', changed);
-    timeSelects.push({ input, box, hour, minute });
-  }
-}
+// 브라우저의 시간 칸은 기기마다 다르다(오전/오후, 시계판) → 어디서나 24시간제 시/분 목록으로 고른다.
+// 실제 값("14:30")은 숨은 칸(ev-start-time/ev-end-time)에 두고, 목록은 그 값을 보여주고 바꾸기만 한다.
+const timeSelects = [[ed.st(), '시작'], [ed.et(), '종료']].map(([input, name]) => {
+  const box = document.createElement('div');
+  box.className = 'time-pick';
+  const hour = document.createElement('select');
+  const minute = document.createElement('select');
+  hour.setAttribute('aria-label', `${name} 시`);
+  minute.setAttribute('aria-label', `${name} 분`);
+  box.append(hour, minute);
+  input.after(box);
+  const changed = () => {
+    input.value = `${pad2(hour.value)}:${pad2(minute.value)}`;
+    input.dispatchEvent(new Event('change'));
+  };
+  hour.addEventListener('change', changed);
+  minute.addEventListener('change', changed);
+  return { input, box, hour, minute };
+});
 
 /** 시/분 목록을 시간 칸의 값에 맞춘다. 분은 5분 단위, 기존 값이 어중간하면(10:07) 그 값도 넣는다. */
 function syncTimeSelects(hidden) {
@@ -672,8 +668,6 @@ function onLunarToggle() {
 function updateEditor() {
   const allDay = ed.allDay().checked;
   const lunar = ed.lunar().checked;
-  ed.st().hidden = allDay;
-  ed.et().hidden = allDay;
   syncTimeSelects(allDay);
   ed.sd().hidden = lunar;
   ed.edate().hidden = lunar;
