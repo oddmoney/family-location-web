@@ -199,6 +199,7 @@ function render() {
   const me = state.profiles.get(state.me.id);
   $('#me-name').textContent = me ? `${me.display_name}님` : '';
   renderMembers();
+  weather.refresh([...state.locations.values()], renderMembers); // 오래된 것만 받아오고, 받으면 목록만 다시 그린다
   if (!state.history) renderMarkers();
 }
 
@@ -219,6 +220,13 @@ function renderMembers() {
     when.className = 'muted';
     when.textContent = timeAgo(loc?.updated_at);
     info.append(name, when);
+    const wx = loc ? weather.text(loc.latitude, loc.longitude) : '';
+    if (wx) {
+      const w = document.createElement('div');
+      w.className = 'muted';
+      w.textContent = wx;
+      info.append(w);
+    }
     li.appendChild(info);
 
     const btn = document.createElement('button');

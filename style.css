@@ -31,6 +31,9 @@ button.selected { background: #fde3e2; border-color: #f0605d; }
 #members .info { flex: 1; min-width: 0; }
 #members .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+.credit { color: #888; font-size: 11px; text-align: right; padding: 2px 4px; }
+.credit a { color: inherit; }
+
 .ranges { margin: 8px 0; }
 #history-body input[type=range] { width: 100%; }
 #history-body .time { font-weight: 600; margin-top: 4px; }
