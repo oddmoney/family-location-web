@@ -6,11 +6,13 @@ const weather = (() => {
   const REFRESH_MS = 15 * 60000; // 다시 받아올 때
   const EXPIRE_MS = 60 * 60000;  // 이보다 오래되면 보여주지 않음
   const RETRY_MS = 60000;        // 실패/요청 중일 때 다시 시도하기까지
-  const cache = new Map();       // "376,1270" -> { temp, feels, code, isDay, at }
+  const cache = new Map();       // "751,2540" -> { temp, feels, code, isDay, at }
   const tried = new Map();       // 칸 -> 마지막으로 요청한 시각
 
-  // 0.1도(약 10km) 단위로 뭉갠다: 외부 서비스에 정확한 위치를 보내지 않는다
-  const cellOf = (lat, lng) => `${Math.round(lat * 10)},${Math.round(lng * 10)}`;
+  // 0.05도(약 5km) 단위로 뭉갠다: 외부 서비스에 정확한 위치를 보내지 않는다.
+  // Open-Meteo 자료의 칸이 이 크기라 더 자세히 보내도 결과가 같다.
+  const STEPS_PER_DEGREE = 20;
+  const cellOf = (lat, lng) => `${Math.round(lat * STEPS_PER_DEGREE)},${Math.round(lng * STEPS_PER_DEGREE)}`;
 
   function icon({ code, isDay }) {
     if (code === 0) return isDay ? '☀️' : '🌙';
@@ -40,9 +42,9 @@ const weather = (() => {
   }
 
   async function fetchCell(cell) {
-    const [lat10, lng10] = cell.split(',').map(Number);
+    const [lat, lng] = cell.split(',').map((n) => Number(n) / STEPS_PER_DEGREE);
     // elevation=nan: 뭉갠 좌표가 우연히 산꼭대기여도 기온이 그 높이로 보정되지 않게 한다
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat10 / 10}&longitude=${lng10 / 10}`
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}`
       + '&current=temperature_2m,apparent_temperature,weather_code,is_day&elevation=nan';
     const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!res.ok) throw new Error(`weather HTTP ${res.status}`);
