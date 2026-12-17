@@ -31,6 +31,8 @@ button.selected { background: #fde3e2; border-color: #f0605d; }
 #members .info { flex: 1; min-width: 0; }
 #members .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+#members .battery { margin-left: 8px; }
+#members .battery.low { color: #c62828; font-weight: 600; }
 .credit { color: #888; font-size: 11px; text-align: right; padding: 2px 4px; }
 .credit a { color: inherit; }
 

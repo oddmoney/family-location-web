@@ -219,6 +219,13 @@ function renderMembers() {
     const when = document.createElement('div');
     when.className = 'muted';
     when.textContent = timeAgo(loc?.updated_at);
+    // 배터리: 충전 중이면 ⚡, 20% 이하면 빨간색 (앱과 같은 기준). 예전 버전 앱이면 값이 없다.
+    if (loc?.battery != null) {
+      const bat = document.createElement('span');
+      bat.className = loc.battery <= 20 && !loc.charging ? 'battery low' : 'battery';
+      bat.textContent = `${loc.charging ? '⚡' : '🔋'} ${loc.battery}%`;
+      when.append(bat);
+    }
     info.append(name, when);
     const wx = loc ? weather.text(loc.latitude, loc.longitude) : '';
     if (wx) {
