@@ -7,7 +7,7 @@ const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
 });
 
 const $ = (sel) => document.querySelector(sel);
-const HISTORY_LIMIT = 50000; // 30일치도 담을 수 있게
+const HISTORY_LIMIT = 50000; // 7일치를 넉넉히 담을 수 있게
 const HISTORY_PAGE = 1000;   // 서버가 한 번에 주는 최대 건수
 
 const state = {
