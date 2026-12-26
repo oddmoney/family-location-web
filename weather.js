@@ -41,6 +41,13 @@ const weather = (() => {
     return [icon(w), LABELS[w.code], `${w.temp}°`, `(체감 ${w.feels}°)`].filter(Boolean).join(' ');
   }
 
+  /** 접힌 목록용 짧은 표시 "☀️ 5°". 아직 모르면 빈 문자열 */
+  function short(lat, lng) {
+    const w = cache.get(cellOf(lat, lng));
+    if (!w || Date.now() - w.at > EXPIRE_MS) return '';
+    return `${icon(w)} ${w.temp}°`;
+  }
+
   async function fetchCell(cell) {
     const [lat, lng] = cell.split(',').map((n) => Number(n) / STEPS_PER_DEGREE);
     // elevation=nan: 뭉갠 좌표가 우연히 산꼭대기여도 기온이 그 높이로 보정되지 않게 한다
@@ -72,5 +79,5 @@ const weather = (() => {
     if (results.some((r) => r.status === 'fulfilled')) onUpdate();
   }
 
-  return { text, refresh };
+  return { text, short, refresh };
 })();

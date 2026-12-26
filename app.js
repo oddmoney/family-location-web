@@ -203,7 +203,60 @@ function render() {
   if (!state.history) renderMarkers();
 }
 
+// 가족 목록 접기: 처음엔 휴대폰(좁은 화면)이면 접고 PC 면 펼친다. 바꾸면 기억한다.
+let membersCollapsed = localStorage.getItem('membersCollapsed') != null
+  ? localStorage.getItem('membersCollapsed') === '1'
+  : !window.matchMedia('(min-width: 800px)').matches;
+
+$('#members-toggle').addEventListener('click', () => {
+  membersCollapsed = !membersCollapsed;
+  localStorage.setItem('membersCollapsed', membersCollapsed ? '1' : '0');
+  renderMembers();
+});
+
+/** 접힌 목록: 아이콘 + 이름 + 날씨 + (1시간 안의) 배터리 */
+function renderMemberStrip() {
+  const strip = $('#members-strip');
+  strip.replaceChildren();
+  for (const p of sortedMembers()) {
+    const loc = state.locations.get(p.id);
+    const chip = document.createElement('div');
+    chip.className = 'chip';
+    chip.appendChild(avatarEl(p, 32));
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = p.display_name;
+    chip.appendChild(name);
+    const wx = loc ? weather.short(loc.latitude, loc.longitude) : '';
+    if (wx) {
+      const w = document.createElement('span');
+      w.textContent = wx;
+      chip.appendChild(w);
+    }
+    // 시각이 안 보이므로 오래된 잔량은 지금 값으로 오해하지 않게 숨긴다 (앱과 같은 기준)
+    const fresh = loc?.updated_at && Date.now() - new Date(loc.updated_at).getTime() < 3600_000;
+    if (fresh && loc.battery != null) {
+      const bat = document.createElement('span');
+      bat.className = loc.battery <= 20 && !loc.charging ? 'battery low' : 'battery';
+      bat.textContent = `${loc.charging ? '⚡' : '🔋'} ${loc.battery}%`;
+      chip.appendChild(bat);
+    }
+    if (loc) chip.addEventListener('click', () => focusOn(loc.latitude, loc.longitude));
+    strip.appendChild(chip);
+  }
+}
+
 function renderMembers() {
+  $('#members-toggle').textContent = membersCollapsed ? '▲ 목록' : '▼ 접기';
+  $('#members-strip').hidden = !membersCollapsed;
+  $('#members-title').hidden = membersCollapsed;
+  $('#members').hidden = membersCollapsed;
+  $('#members-credit').hidden = membersCollapsed;
+  if (membersCollapsed) {
+    $('#members').replaceChildren();
+    renderMemberStrip();
+    return;
+  }
   const ul = $('#members');
   ul.replaceChildren();
   for (const p of sortedMembers()) {
