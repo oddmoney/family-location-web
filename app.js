@@ -545,6 +545,112 @@ for (const b of document.querySelectorAll('.ranges button')) {
   b.addEventListener('click', () => state.history && openHistory(state.history.member, Number(b.dataset.hours)));
 }
 
+// ───────────── 아이폰: 웹에서 위치 보내기 + 단축어 열쇠 ─────────────
+// 안드로이드는 앱이, PC 는 위치가 부정확해서(인터넷 주소로 짐작) 아이폰·아이패드에서만 보인다.
+// 다른 기기에서 켜면 휴대폰 앱이 보낸 정확한 위치를 덮어쓰게 된다.
+
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const webShare = { watch: null, last: null, lastAt: 0 };
+
+function webShareOn() { return isIOS && localStorage.getItem('webShare') === '1'; }
+
+/** 앱과 같은 기준: 15초 이상 지났거나 25m 이상 움직였을 때만 올린다 */
+async function onWebPosition(pos) {
+  const { latitude, longitude, accuracy } = pos.coords;
+  const now = Date.now();
+  const prev = webShare.last;
+  if (prev && now - webShare.lastAt < 15000 && distanceMeters(prev, [latitude, longitude]) < 25) return;
+  webShare.last = [latitude, longitude];
+  webShare.lastAt = now;
+  const { error } = await sb.from('locations').upsert({
+    user_id: state.me.id, latitude, longitude, accuracy,
+    battery: null, charging: null, // 웹은 배터리를 모른다 (예전 휴대폰 값이 남지 않게 비움)
+  });
+  $('#web-share-status').textContent = error
+    ? `보내지 못했습니다: ${error.message}`
+    : `마지막으로 보낸 시각: ${new Date().toLocaleTimeString('ko-KR')}`;
+  if (error) webShare.last = null; // 다음 위치에서 바로 재시도
+}
+
+function updateWebShare() {
+  const want = webShareOn() && !!state.me && document.visibilityState === 'visible';
+  if (want && webShare.watch == null && navigator.geolocation) {
+    webShare.watch = navigator.geolocation.watchPosition(onWebPosition, (err) => {
+      $('#web-share-status').textContent = err.code === 1
+        ? '위치 권한이 거부되었습니다. 설정 → 개인정보 보호 → 위치 서비스 → Safari 에서 허용해 주세요.'
+        : '위치를 가져오지 못했습니다.';
+    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  } else if (!want && webShare.watch != null) {
+    navigator.geolocation.clearWatch(webShare.watch);
+    webShare.watch = null;
+  }
+}
+
+async function refreshShortcutStatus() {
+  const { data, error } = await sb.rpc('my_shortcut_key_status');
+  if (error) {
+    $('#sc-status').textContent = /my_shortcut_key_status/.test(error.message)
+      ? '서버 설정(SQL)이 아직 적용되지 않았습니다.' : `상태를 불러오지 못했습니다: ${error.message}`;
+    return;
+  }
+  const connected = !!data;
+  $('#sc-create').textContent = connected ? '열쇠 새로 만들기' : '열쇠 만들기';
+  $('#sc-delete').hidden = !connected;
+  $('#sc-status').textContent = !connected ? '아직 연결하지 않았습니다.'
+    : data.last_used ? `연결됨 · 마지막으로 받은 위치: ${timeAgo(data.last_used)}`
+      : '열쇠를 만들었습니다. 아직 단축어에서 받은 위치는 없습니다.';
+}
+
+function clearShortcutValues() {
+  $('#sc-values').hidden = true;
+  for (const id of ['sc-url', 'sc-apikey', 'sc-key']) $(`#${id}`).textContent = '';
+}
+
+$('#iphone-open').addEventListener('click', () => {
+  $('#iphone').hidden = false;
+  $('#web-share').checked = webShareOn();
+  clearShortcutValues();
+  refreshShortcutStatus();
+});
+$('#iphone-close').addEventListener('click', () => {
+  $('#iphone').hidden = true;
+  clearShortcutValues();
+});
+$('#web-share').addEventListener('change', (e) => {
+  localStorage.setItem('webShare', e.target.checked ? '1' : '0');
+  if (!e.target.checked) $('#web-share-status').textContent = '';
+  updateWebShare();
+});
+$('#sc-create').addEventListener('click', async () => {
+  if (!$('#sc-delete').hidden
+    && !confirm('새 열쇠를 만들면 예전 열쇠로 설정한 단축어는 더 이상 동작하지 않습니다. 계속할까요?')) return;
+  const { data, error } = await sb.rpc('create_shortcut_key');
+  if (error) { toast(`열쇠를 만들지 못했습니다: ${error.message}`); return; }
+  $('#sc-url').textContent = `${cfg.supabaseUrl}/rest/v1/rpc/report_location`;
+  $('#sc-apikey').textContent = cfg.supabaseKey;
+  $('#sc-key').textContent = data;
+  $('#sc-values').hidden = false;
+  refreshShortcutStatus();
+});
+$('#sc-delete').addEventListener('click', async () => {
+  if (!confirm('연결을 끊으면 단축어가 더 이상 위치를 보내지 못합니다. 끊을까요?')) return;
+  const { error } = await sb.rpc('delete_shortcut_key');
+  if (error) { toast(`연결을 끊지 못했습니다: ${error.message}`); return; }
+  clearShortcutValues();
+  refreshShortcutStatus();
+});
+for (const b of document.querySelectorAll('[data-copy]')) {
+  b.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($(`#${b.dataset.copy}`).textContent);
+      toast('복사했습니다.');
+    } catch {
+      toast('복사하지 못했습니다. 길게 눌러 직접 복사해 주세요.');
+    }
+  });
+}
+
 async function start(session) {
   if (!session) { show('#signin'); return; }
   if (state.me?.id === session.user.id && state.family) return; // 토큰 갱신
@@ -558,8 +664,10 @@ async function start(session) {
   }
   if (!state.family) { show('#nofamily'); return; }
   show(null);
+  $('#iphone-open').hidden = !isIOS;
   render();
   subscribeRealtime();
+  updateWebShare();
 }
 
 sb.auth.onAuthStateChange((_event, session) => {
@@ -569,6 +677,7 @@ sb.auth.onAuthStateChange((_event, session) => {
 
 // 화면에 다시 돌아오면 최신 정보로 갱신, "n분 전" 표시는 30초마다 갱신
 document.addEventListener('visibilitychange', async () => {
+  updateWebShare(); // 화면을 떠나면 멈추고 돌아오면 다시
   if (document.visibilityState !== 'visible' || !state.family) return;
   try { await loadFamily(); render(); } catch (e) { console.warn(e); }
 });

@@ -100,6 +100,11 @@ button.selected { background: #fde3e2; border-color: #f0605d; }
 /* 좁은 휴대폰에서는 날짜가 잘리지 않게 시/분 목록을 아랫줄로 */
 .editor .when { flex-wrap: wrap; }
 .time-pick select { font: inherit; font-size: 16px; padding: 8px 6px; border: 1px solid #ccc; border-radius: 8px; background: #fff; color: #1d1d1f; }
+#iphone h3 { margin: 12px 0 4px; font-size: 15px; }
+#iphone p { margin: 4px 0; }
+.sc-item { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
+.sc-item span { width: 52px; flex-shrink: 0; color: #444; }
+.sc-item code { flex: 1; min-width: 0; overflow-wrap: anywhere; background: #f4f4f4; padding: 4px 6px; border-radius: 6px; }
 .error { color: #c62828; margin: 0; font-size: 13px; }
 button.danger { color: #c62828; border-color: #e0a0a0; padding: 10px; }
 .title-btn { border: none; background: none; font-size: 18px; font-weight: 700; padding: 4px 8px; }

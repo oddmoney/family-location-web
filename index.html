@@ -42,6 +42,7 @@
     <select id="family-select" aria-label="가족 그룹" hidden></select>
     <span class="spacer"></span>
     <span id="me-name" class="muted"></span>
+    <button id="iphone-open" hidden>내 위치</button>
     <button id="cal-open">일정</button>
     <button class="signout-btn link">로그아웃</button>
   </header>
@@ -129,6 +130,37 @@
       </div>
       <label class="field">메모 (선택)<textarea id="ev-note" maxlength="1000" rows="3"></textarea></label>
       <button id="ev-delete" class="danger" hidden>일정 삭제</button>
+    </div>
+  </section>
+
+  <!-- 아이폰 사용자: 앱이 없으므로 웹(열어 둔 동안)과 단축어로 위치를 보낸다 -->
+  <section id="iphone" class="overlay" hidden>
+    <div class="card editor">
+      <div class="row">
+        <strong class="grow">아이폰에서 내 위치 보내기</strong>
+        <button id="iphone-close" class="link">닫기</button>
+      </div>
+
+      <h3>1. 이 화면을 열어 둔 동안</h3>
+      <label class="row check"><input type="checkbox" id="web-share"> 웹에서 내 위치 보내기</label>
+      <p class="muted">사파리를 닫거나 다른 앱으로 가면 멈춥니다.</p>
+      <p id="web-share-status" class="muted"></p>
+
+      <h3>2. 단축어 자동화 (닫아도)</h3>
+      <p class="muted">도착/떠날 때, 카톡 등 앱을 열 때 위치를 보냅니다.
+        설정 방법: <a href="guide.html#iphone" target="_blank" rel="noopener">사용 안내 → 아이폰</a></p>
+      <p id="sc-status" class="muted"></p>
+      <div class="row">
+        <button id="sc-create" class="primary">열쇠 만들기</button>
+        <button id="sc-delete" class="danger" hidden>연결 끊기</button>
+      </div>
+      <div id="sc-values" hidden>
+        <p class="error">아래 값은 이 화면을 닫으면 다시 볼 수 없습니다. 단축어에 붙여넣을 때까지 닫지 마세요.
+          열쇠는 다른 사람에게 보내지 마세요.</p>
+        <div class="sc-item"><span>URL</span><code id="sc-url"></code><button data-copy="sc-url">복사</button></div>
+        <div class="sc-item"><span>apikey</span><code id="sc-apikey"></code><button data-copy="sc-apikey">복사</button></div>
+        <div class="sc-item"><span>p_key</span><code id="sc-key"></code><button data-copy="sc-key">복사</button></div>
+      </div>
     </div>
   </section>
 
